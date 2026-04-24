@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.StockTakeItemMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stock_take_item (stock_take_id, product_id, location_id, system_stock, real_stock, diff_num, remark)
+        VALUES (#{stockTakeId}, #{productId}, #{locationId}, #{systemStock}, #{realStock}, #{diffNum}, #{remark})
+    </insert>
+
+    <update id="updateRealStock">
+        UPDATE stock_take_item
+        SET real_stock = #{realStock},
+            diff_num   = #{realStock} - system_stock
+        WHERE id = #{id}
+    </update>
+
+    <select id="findByStockTakeId" resultType="com.warehouse.entity.StockTakeItem">
+        SELECT *
+        FROM stock_take_item
+        WHERE stock_take_id = #{stockTakeId}
+    </select>
+
+    <select id="findById" resultType="com.warehouse.entity.StockTakeItem">
+        SELECT *
+        FROM stock_take_item
+        WHERE id = #{id}
+    </select>
+
+</mapper>

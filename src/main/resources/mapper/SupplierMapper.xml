@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.SupplierMapper">
+    <resultMap id="supplierMap" type="com.warehouse.entity.Supplier">
+        <id column="id" property="id"/>
+        <result column="supplier_code" property="supplierCode"/>
+        <result column="supplier_name" property="supplierName"/>
+        <result column="supplier_type" property="supplierType"/>
+        <result column="supplier_level" property="supplierLevel"/>
+        <result column="settlement_method" property="settlementMethod"/>
+        <result column="contact_person" property="contactPerson"/>
+        <result column="contact_phone" property="contactPhone"/>
+        <result column="email" property="email"/>
+        <result column="tax_no" property="taxNo"/>
+        <result column="bank_name" property="bankName"/>
+        <result column="bank_account" property="bankAccount"/>
+        <result column="address" property="address"/>
+        <result column="status" property="status"/>
+        <result column="last_supply_time" property="lastSupplyTime"/>
+        <result column="remark" property="remark"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="purchase_order_count" property="purchaseOrderCount"/>
+        <result column="purchase_amount" property="purchaseAmount"/>
+    </resultMap>
+
+    <sql id="supplierBusinessSelect">
+        SELECT
+            s.id,
+            s.supplier_code,
+            s.supplier_name,
+            COALESCE(s.supplier_type, '生产商') AS supplier_type,
+            COALESCE(s.supplier_level, 'C级') AS supplier_level,
+            COALESCE(s.settlement_method, '现结') AS settlement_method,
+            s.contact_person,
+            s.contact_phone,
+            s.email,
+            s.tax_no,
+            s.bank_name,
+            s.bank_account,
+            s.address,
+            s.status,
+            COALESCE(s.last_supply_time, si.last_supply_time, po.last_purchase_time) AS last_supply_time,
+            s.remark,
+            s.create_time,
+            s.update_time,
+            COALESCE(po.purchase_order_count, 0) AS purchase_order_count,
+            COALESCE(po.purchase_amount, 0) AS purchase_amount
+        FROM supplier s
+        LEFT JOIN (
+            SELECT
+                supplier_id,
+                COUNT(*) AS purchase_order_count,
+                COALESCE(SUM(total_amount), 0) AS purchase_amount,
+                MAX(COALESCE(audit_time, expected_arrival_date, create_time)) AS last_purchase_time
+            FROM purchase_order
+            WHERE is_deleted = 0
+            GROUP BY supplier_id
+        ) po ON po.supplier_id = s.id
+        LEFT JOIN (
+            SELECT
+                supplier_id,
+                MAX(COALESCE(approve_time, update_time, create_time)) AS last_supply_time
+            FROM stock_in
+            WHERE status = 'DONE'
+            GROUP BY supplier_id
+        ) si ON si.supplier_id = s.id
+    </sql>
+
+    <select id="selectAll" resultMap="supplierMap">
+        SELECT * FROM (
+            <include refid="supplierBusinessSelect"/>
+        ) t
+        ORDER BY t.create_time DESC, t.id DESC
+    </select>
+
+    <select id="selectByCondition" resultMap="supplierMap">
+        SELECT * FROM (
+            <include refid="supplierBusinessSelect"/>
+        ) t
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                    t.supplier_name LIKE CONCAT('%', #{search}, '%')
+                    OR t.supplier_code LIKE CONCAT('%', #{search}, '%')
+                    OR t.contact_person LIKE CONCAT('%', #{search}, '%')
+                    OR t.contact_phone LIKE CONCAT('%', #{search}, '%')
+                    OR t.email LIKE CONCAT('%', #{search}, '%')
+                    OR t.address LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null">
+                AND t.status = #{status}
+            </if>
+            <if test="supplierType != null and supplierType != ''">
+                AND t.supplier_type = #{supplierType}
+            </if>
+            <if test="supplierLevel != null and supplierLevel != ''">
+                AND t.supplier_level = #{supplierLevel}
+            </if>
+            <if test="settlementMethod != null and settlementMethod != ''">
+                AND t.settlement_method = #{settlementMethod}
+            </if>
+            <if test="supplyStartDate != null and supplyStartDate != ''">
+                AND DATE(t.last_supply_time) &gt;= #{supplyStartDate}
+            </if>
+            <if test="supplyEndDate != null and supplyEndDate != ''">
+                AND DATE(t.last_supply_time) &lt;= #{supplyEndDate}
+            </if>
+        </where>
+        ORDER BY t.create_time DESC, t.id DESC
+    </select>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="supplierMap">
+        SELECT * FROM (
+            <include refid="supplierBusinessSelect"/>
+        ) t
+        WHERE t.id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.Supplier" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO supplier (
+            supplier_code, supplier_name, supplier_type, supplier_level, settlement_method,
+            contact_person, contact_phone, email, tax_no, bank_name, bank_account,
+            address, status, last_supply_time, remark, create_time
+        )
+        VALUES (
+            #{supplierCode}, #{supplierName}, COALESCE(#{supplierType}, '生产商'),
+            COALESCE(#{supplierLevel}, 'C级'), COALESCE(#{settlementMethod}, '现结'),
+            #{contactPerson}, #{contactPhone}, #{email}, #{taxNo}, #{bankName}, #{bankAccount},
+            #{address}, COALESCE(#{status}, 1), #{lastSupplyTime}, #{remark}, NOW()
+        )
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.Supplier">
+        UPDATE supplier
+        SET supplier_code = #{supplierCode},
+            supplier_name = #{supplierName},
+            supplier_type = COALESCE(#{supplierType}, supplier_type),
+            supplier_level = COALESCE(#{supplierLevel}, supplier_level),
+            settlement_method = COALESCE(#{settlementMethod}, settlement_method),
+            contact_person = #{contactPerson},
+            contact_phone = #{contactPhone},
+            email = #{email},
+            tax_no = #{taxNo},
+            bank_name = #{bankName},
+            bank_account = #{bankAccount},
+            address = #{address},
+            status = COALESCE(#{status}, status),
+            last_supply_time = #{lastSupplyTime},
+            remark = #{remark},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <delete id="delete" parameterType="java.lang.Long">
+        UPDATE supplier SET status = 0, update_time = NOW() WHERE id = #{id}
+    </delete>
+</mapper>

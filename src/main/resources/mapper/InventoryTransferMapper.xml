@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.InventoryTransferMapper">
+    <resultMap id="inventoryTransferMap" type="com.warehouse.entity.InventoryTransfer">
+        <id column="id" property="id"/>
+        <result column="transfer_no" property="transferNo"/>
+        <result column="transfer_date" property="transferDate"/>
+        <result column="status" property="status"/>
+        <result column="total_num" property="totalNum"/>
+        <result column="remark" property="remark"/>
+        <result column="create_user" property="createUser"/>
+        <result column="approve_user" property="approveUser"/>
+        <result column="approve_time" property="approveTime"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <select id="selectAll" resultMap="inventoryTransferMap">
+        SELECT *
+        FROM inventory_transfer
+    </select>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="inventoryTransferMap">
+        SELECT *
+        FROM inventory_transfer
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.InventoryTransfer" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO inventory_transfer (transfer_no, transfer_date, status, total_num, remark, create_user, create_time,
+                                        update_time)
+        VALUES (#{transferNo}, COALESCE(#{transferDate}, NOW()), #{status}, COALESCE(#{totalNum}, 0), #{remark},
+                #{createUser}, NOW(), NOW())
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.InventoryTransfer">
+        UPDATE inventory_transfer
+        SET transfer_no   = #{transferNo},
+            transfer_date = #{transferDate},
+            status        = #{status},
+            total_num     = COALESCE(#{totalNum}, total_num),
+            remark        = #{remark},
+            create_user   = #{createUser},
+            update_time   = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="markExecuting">
+        UPDATE inventory_transfer
+        SET status      = 'PROCESSING',
+            update_time = NOW()
+        WHERE id = #{id}
+          AND status IN ('PENDING', 'APPROVED')
+    </update>
+
+    <update id="finish">
+        UPDATE inventory_transfer
+        SET status       = 'DONE',
+            approve_user = #{approveUser},
+            approve_time = NOW(),
+            update_time  = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <delete id="delete" parameterType="java.lang.Long">
+        DELETE
+        FROM inventory_transfer
+        WHERE id = #{id}
+    </delete>
+</mapper>

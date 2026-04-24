@@ -1,0 +1,63 @@
+server:
+  port: 9009
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3307/storemanagement?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  rabbitmq:
+    host: 121.196.221.29
+    port: 5672
+
+    username: root
+    password: root
+    # RabbitMQ 虚拟主机，需要提前在管理端创建。
+    virtual-host: WarehouseMessage
+    publisher-confirm-type: correlated
+    publisher-returns: true
+
+    listener:
+      simple:
+        acknowledge-mode: auto
+        missing-queues-fatal: false
+        prefetch: 10
+        retry:
+          enabled: true
+          initial-interval: 1000ms
+          max-attempts: 3
+          max-interval: 10000ms
+          multiplier: 2
+    template:
+      mandatory: true
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.warehouse.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+jwt:
+  secret: this_is_a_very_secure_key_with_at_least_32_bytes_length!
+  expiration: 86400000
+
+ollama:
+  url: http://localhost:11434
+  model: qwen2.5-coder:7b
+
+wms:
+  notification:
+    exchange: wms.notification.exchange
+    queues:
+      admin: wms.notification.admin.queue
+      warehouse: wms.notification.warehouse.queue
+      purchasing: wms.notification.purchasing.queue
+      sales: wms.notification.sales.queue
+    routing-keys:
+      admin: wms.notification.role.admin
+      warehouse: wms.notification.role.warehouse
+      purchasing: wms.notification.role.purchasing
+      sales: wms.notification.role.sales

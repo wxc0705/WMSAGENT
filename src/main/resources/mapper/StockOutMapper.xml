@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.StockOutMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stock_out
+        (out_no, source_type, source_id, source_no, warehouse_id, customer_id, customer, total_num, status, remark,
+         create_user, create_time)
+        VALUES (#{outNo}, #{sourceType}, #{sourceId}, #{sourceNo}, #{warehouseId}, #{customerId}, #{customer},
+                #{totalNum}, #{status}, #{remark}, #{createUser}, NOW())
+    </insert>
+
+    <select id="findAll" resultType="com.warehouse.entity.StockOut">
+        SELECT *
+        FROM stock_out
+        ORDER BY create_time DESC
+    </select>
+
+    <select id="findById" resultType="com.warehouse.entity.StockOut">
+        SELECT *
+        FROM stock_out
+        WHERE id = #{id}
+    </select>
+
+    <select id="countBySource" resultType="int">
+        SELECT COUNT(*)
+        FROM stock_out
+        WHERE source_type = #{sourceType}
+          AND source_id = #{sourceId}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE stock_out
+        SET status = #{status}
+        WHERE id = #{id}
+    </update>
+
+    <update id="markConfirming">
+        UPDATE stock_out
+        SET status      = 'PROCESSING',
+            update_time = NOW()
+        WHERE id = #{id}
+          AND status IN ('NEW', 'APPROVED')
+    </update>
+
+    <update id="updateApproved">
+        UPDATE stock_out
+        SET status       = #{status},
+            approve_user = #{approveUser},
+            approve_time = NOW(),
+            confirm_user = #{approveUser},
+            confirm_time = NOW(),
+            update_time  = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <select id="getTodayOutStock" resultType="int">
+        SELECT COALESCE(SUM(total_num), 0)
+        FROM stock_out
+        WHERE DATE (create_time) = CURDATE()
+    </select>
+
+</mapper>

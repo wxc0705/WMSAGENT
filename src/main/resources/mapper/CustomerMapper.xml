@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.CustomerMapper">
+    <resultMap id="customerMap" type="com.warehouse.entity.Customer">
+        <id column="id" property="id"/>
+        <result column="customer_code" property="customerCode"/>
+        <result column="customer_name" property="customerName"/>
+        <result column="customer_level" property="customerLevel"/>
+        <result column="industry_type" property="industryType"/>
+        <result column="contact_person" property="contactPerson"/>
+        <result column="contact_phone" property="contactPhone"/>
+        <result column="email" property="email"/>
+        <result column="credit_limit" property="creditLimit"/>
+        <result column="address" property="address"/>
+        <result column="status" property="status"/>
+        <result column="last_order_time" property="lastOrderTime"/>
+        <result column="remark" property="remark"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="activity_status" property="activityStatus"/>
+        <result column="order_count" property="orderCount"/>
+        <result column="total_sales_amount" property="totalSalesAmount"/>
+        <result column="average_order_amount" property="averageOrderAmount"/>
+    </resultMap>
+
+    <sql id="customerBusinessSelect">
+        SELECT
+            c.id,
+            c.customer_code,
+            c.customer_name,
+            COALESCE(c.customer_level, 'C级') AS customer_level,
+            c.industry_type,
+            c.contact_person,
+            c.contact_phone,
+            c.email,
+            c.credit_limit,
+            c.address,
+            c.status,
+            COALESCE(c.last_order_time, so.last_order_time) AS last_order_time,
+            c.remark,
+            c.create_time,
+            c.update_time,
+            CASE
+                WHEN COALESCE(c.last_order_time, so.last_order_time) IS NULL THEN '未下单'
+                WHEN COALESCE(c.last_order_time, so.last_order_time) &gt;= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN '活跃'
+                WHEN COALESCE(c.last_order_time, so.last_order_time) &gt;= DATE_SUB(NOW(), INTERVAL 90 DAY) THEN '沉睡'
+                ELSE '流失'
+            END AS activity_status,
+            COALESCE(so.order_count, 0) AS order_count,
+            COALESCE(so.total_sales_amount, 0) AS total_sales_amount,
+            COALESCE(so.average_order_amount, 0) AS average_order_amount
+        FROM customer c
+        LEFT JOIN (
+            SELECT
+                customer_id,
+                COUNT(*) AS order_count,
+                COALESCE(SUM(total_amount), 0) AS total_sales_amount,
+                COALESCE(AVG(total_amount), 0) AS average_order_amount,
+                MAX(COALESCE(order_date, create_time)) AS last_order_time
+            FROM sales_order
+            WHERE is_deleted = 0
+              AND status NOT IN ('REJECTED', 'CANCELLED')
+            GROUP BY customer_id
+        ) so ON so.customer_id = c.id
+    </sql>
+
+    <select id="selectAll" resultMap="customerMap">
+        SELECT * FROM (
+            <include refid="customerBusinessSelect"/>
+        ) t
+        ORDER BY t.create_time DESC, t.id DESC
+    </select>
+
+    <select id="selectByCondition" resultMap="customerMap">
+        SELECT * FROM (
+            <include refid="customerBusinessSelect"/>
+        ) t
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                    t.customer_name LIKE CONCAT('%', #{search}, '%')
+                    OR t.customer_code LIKE CONCAT('%', #{search}, '%')
+                    OR t.contact_person LIKE CONCAT('%', #{search}, '%')
+                    OR t.contact_phone LIKE CONCAT('%', #{search}, '%')
+                    OR t.email LIKE CONCAT('%', #{search}, '%')
+                    OR t.industry_type LIKE CONCAT('%', #{search}, '%')
+                    OR t.address LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null">
+                AND t.status = #{status}
+            </if>
+            <if test="customerLevel != null and customerLevel != ''">
+                AND t.customer_level = #{customerLevel}
+            </if>
+            <if test="activityStatus != null and activityStatus != ''">
+                AND t.activity_status = #{activityStatus}
+            </if>
+            <if test="orderStartDate != null and orderStartDate != ''">
+                AND DATE(t.last_order_time) &gt;= #{orderStartDate}
+            </if>
+            <if test="orderEndDate != null and orderEndDate != ''">
+                AND DATE(t.last_order_time) &lt;= #{orderEndDate}
+            </if>
+            <if test="minAmount != null">
+                AND t.total_sales_amount &gt;= #{minAmount}
+            </if>
+            <if test="maxAmount != null">
+                AND t.total_sales_amount &lt;= #{maxAmount}
+            </if>
+        </where>
+        ORDER BY t.create_time DESC, t.id DESC
+    </select>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="customerMap">
+        SELECT * FROM (
+            <include refid="customerBusinessSelect"/>
+        ) t
+        WHERE t.id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.Customer" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO customer (
+            customer_code, customer_name, customer_level, industry_type,
+            contact_person, contact_phone, email, credit_limit,
+            address, status, last_order_time, remark, create_time
+        )
+        VALUES (
+            #{customerCode}, #{customerName}, COALESCE(#{customerLevel}, 'C级'), #{industryType},
+            #{contactPerson}, #{contactPhone}, #{email}, COALESCE(#{creditLimit}, 0),
+            #{address}, COALESCE(#{status}, 1), #{lastOrderTime}, #{remark}, NOW()
+        )
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.Customer">
+        UPDATE customer
+        SET customer_code = #{customerCode},
+            customer_name = #{customerName},
+            customer_level = COALESCE(#{customerLevel}, customer_level),
+            industry_type = #{industryType},
+            contact_person = #{contactPerson},
+            contact_phone = #{contactPhone},
+            email = #{email},
+            credit_limit = COALESCE(#{creditLimit}, credit_limit),
+            address = #{address},
+            status = COALESCE(#{status}, status),
+            last_order_time = #{lastOrderTime},
+            remark = #{remark},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <delete id="delete" parameterType="java.lang.Long">
+        UPDATE customer SET status = 0, update_time = NOW() WHERE id = #{id}
+    </delete>
+</mapper>

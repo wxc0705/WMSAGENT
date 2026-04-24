@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.SystemSettingMapper">
+    <resultMap id="systemSettingMap" type="com.warehouse.entity.SystemSetting">
+        <id column="id" property="id"/>
+        <result column="setting_key" property="settingKey"/>
+        <result column="setting_value" property="settingValue"/>
+        <result column="description" property="description"/>
+        <result column="update_user" property="updateUser"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <select id="selectAll" resultMap="systemSettingMap">
+        SELECT *
+        FROM system_setting
+    </select>
+
+    <select id="selectByKey" parameterType="java.lang.String" resultMap="systemSettingMap">
+        SELECT *
+        FROM system_setting
+        WHERE setting_key = #{settingKey}
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.SystemSetting" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO system_setting (setting_key, setting_value, description, update_user, update_time)
+        VALUES (#{settingKey}, #{settingValue}, #{description}, #{updateUser}, NOW())
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.SystemSetting">
+        UPDATE system_setting
+        SET setting_value = #{settingValue},
+            description   = #{description},
+            update_user   = #{updateUser},
+            update_time   = NOW()
+        WHERE setting_key = #{settingKey}
+    </update>
+
+    <delete id="delete" parameterType="java.lang.Long">
+        DELETE
+        FROM system_setting
+        WHERE id = #{id}
+    </delete>
+
+</mapper>

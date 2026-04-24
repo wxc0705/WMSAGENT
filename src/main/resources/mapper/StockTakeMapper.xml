@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.StockTakeMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stock_take (take_no, warehouse_id, status, create_user, create_time, update_time)
+        VALUES (#{takeNo}, #{warehouseId}, #{status}, #{createUser}, NOW(), NOW())
+    </insert>
+
+    <select id="findAll" resultType="com.warehouse.entity.StockTake">
+        SELECT *
+        FROM stock_take
+        ORDER BY create_time DESC
+    </select>
+
+    <select id="findById" resultType="com.warehouse.entity.StockTake">
+        SELECT *
+        FROM stock_take
+        WHERE id = #{id}
+    </select>
+
+    <update id="markConfirming">
+        UPDATE stock_take
+        SET status      = 'PROCESSING',
+            update_time = NOW()
+        WHERE id = #{id}
+          AND status = 'NEW'
+    </update>
+
+    <update id="updateStatus">
+        UPDATE stock_take
+        SET status      = #{status},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+</mapper>

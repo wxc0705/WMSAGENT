@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.WarehouseMapper">
+
+    <resultMap id="warehouseMap" type="com.warehouse.entity.Warehouse">
+        <id column="id" property="id"/>
+        <result column="warehouse_code" property="warehouseCode"/>
+        <result column="warehouse_name" property="warehouseName"/>
+        <result column="warehouse_type" property="warehouseType"/>
+        <result column="address" property="address"/>
+        <result column="contact_person" property="contactPerson"/>
+        <result column="contact_phone" property="contactPhone"/>
+        <result column="area_size" property="areaSize"/>
+        <result column="capacity" property="capacity"/>
+        <result column="sort_no" property="sortNo"/>
+        <result column="remark" property="remark"/>
+        <result column="status" property="status"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="location_count" property="locationCount"/>
+        <result column="active_location_count" property="activeLocationCount"/>
+        <result column="occupied_location_count" property="occupiedLocationCount"/>
+        <result column="inventory_record_count" property="inventoryRecordCount"/>
+        <result column="product_sku_count" property="productSkuCount"/>
+        <result column="stock_num" property="stockNum"/>
+        <result column="locked_num" property="lockedNum"/>
+        <result column="available_num" property="availableNum"/>
+        <result column="inbound_total" property="inboundTotal"/>
+        <result column="outbound_total" property="outboundTotal"/>
+        <result column="last_flow_time" property="lastFlowTime"/>
+        <result column="inventory_status" property="inventoryStatus"/>
+    </resultMap>
+
+    <sql id="warehouseBusinessSelect">
+        SELECT w.id,
+               w.warehouse_code,
+               w.warehouse_name,
+               w.warehouse_type,
+               w.address,
+               w.contact_person,
+               w.contact_phone,
+               w.area_size,
+               w.capacity,
+               w.sort_no,
+               w.remark,
+               w.status,
+               w.create_time,
+               w.update_time,
+               COALESCE(l.location_count, 0)          AS location_count,
+               COALESCE(l.active_location_count, 0)   AS active_location_count,
+               COALESCE(i.occupied_location_count, 0) AS occupied_location_count,
+               COALESCE(i.inventory_record_count, 0)  AS inventory_record_count,
+               COALESCE(i.product_sku_count, 0)       AS product_sku_count,
+               COALESCE(i.stock_num, 0)               AS stock_num,
+               COALESCE(i.locked_num, 0)              AS locked_num,
+               COALESCE(i.available_num, 0)           AS available_num,
+               COALESCE(f.inbound_total, 0)           AS inbound_total,
+               COALESCE(f.outbound_total, 0)          AS outbound_total,
+               f.last_flow_time,
+               CASE
+                   WHEN COALESCE(i.stock_num, 0) = 0 THEN '空仓'
+                   WHEN COALESCE(i.locked_num, 0) &gt; 0 THEN '有锁定'
+                   ELSE '有库存'
+                   END                                AS inventory_status
+        FROM warehouse w
+                 LEFT JOIN (SELECT warehouse_id,
+                                   COUNT(*)                                    AS location_count,
+                                   SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS active_location_count
+                            FROM location
+                            GROUP BY warehouse_id) l ON l.warehouse_id = w.id
+                 LEFT JOIN (SELECT warehouse_id,
+                                   COUNT(*)                                              AS inventory_record_count,
+                                   COUNT(DISTINCT product_id)                            AS product_sku_count,
+                                   COUNT(DISTINCT CASE
+                                                      WHEN location_id IS NOT NULL
+                                                          AND
+                                                           (COALESCE(stock_num, 0) &lt;&gt; 0 OR COALESCE(locked_num, 0) &lt;&gt; 0)
+                                                          THEN location_id
+                                       END)                                              AS occupied_location_count,
+                                   SUM(COALESCE(stock_num, 0))                           AS stock_num,
+                                   SUM(COALESCE(locked_num, 0))                          AS locked_num,
+                                   SUM(COALESCE(stock_num, 0) - COALESCE(locked_num, 0)) AS available_num
+                            FROM inventory
+                            GROUP BY warehouse_id) i ON i.warehouse_id = w.id
+                 LEFT JOIN (SELECT warehouse_id,
+                                   SUM(CASE WHEN change_num &gt; 0 THEN change_num ELSE 0 END)      AS inbound_total,
+                                   SUM(CASE WHEN change_num &lt; 0 THEN ABS(change_num) ELSE 0 END) AS outbound_total,
+                                   MAX(create_time)                                                AS last_flow_time
+                            FROM inventory_flow
+                            GROUP BY warehouse_id) f ON f.warehouse_id = w.id
+    </sql>
+
+    <select id="findAll" resultMap="warehouseMap">
+        SELECT * FROM (
+        <include refid="warehouseBusinessSelect"/>
+        ) t
+        ORDER BY t.sort_no ASC, t.id ASC
+    </select>
+
+    <select id="selectByCondition" resultMap="warehouseMap">
+        SELECT * FROM (
+        <include refid="warehouseBusinessSelect"/>
+        ) t
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                t.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR t.warehouse_code LIKE CONCAT('%', #{search}, '%')
+                OR t.warehouse_type LIKE CONCAT('%', #{search}, '%')
+                OR t.address LIKE CONCAT('%', #{search}, '%')
+                OR t.contact_person LIKE CONCAT('%', #{search}, '%')
+                OR t.contact_phone LIKE CONCAT('%', #{search}, '%')
+                OR t.remark LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null">
+                AND t.status = #{status}
+            </if>
+            <if test="inventoryStatus != null and inventoryStatus != ''">
+                AND t.inventory_status = #{inventoryStatus}
+            </if>
+            <if test="minStock != null">
+                AND t.stock_num &gt;= #{minStock}
+            </if>
+            <if test="maxStock != null">
+                AND t.stock_num &lt;= #{maxStock}
+            </if>
+            <if test="minLocationCount != null">
+                AND t.location_count &gt;= #{minLocationCount}
+            </if>
+            <if test="maxLocationCount != null">
+                AND t.location_count &lt;= #{maxLocationCount}
+            </if>
+            <if test="flowStartDate != null and flowStartDate != ''">
+                AND DATE(t.last_flow_time) &gt;= #{flowStartDate}
+            </if>
+            <if test="flowEndDate != null and flowEndDate != ''">
+                AND DATE(t.last_flow_time) &lt;= #{flowEndDate}
+            </if>
+        </where>
+        ORDER BY t.sort_no ASC, t.id ASC
+    </select>
+
+    <select id="findById" resultMap="warehouseMap">
+        SELECT * FROM (
+        <include refid="warehouseBusinessSelect"/>
+        ) t
+        WHERE t.id = #{id}
+    </select>
+
+    <select id="findByCode" resultMap="warehouseMap">
+        SELECT * FROM (
+        <include refid="warehouseBusinessSelect"/>
+        ) t
+        WHERE t.warehouse_code = #{warehouseCode}
+        LIMIT 1
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.Warehouse" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO warehouse
+        (warehouse_code, warehouse_name, warehouse_type, address, contact_person, contact_phone, area_size, capacity,
+         sort_no, remark, status, create_time, update_time)
+        VALUES (#{warehouseCode}, #{warehouseName}, #{warehouseType}, #{address}, #{contactPerson}, #{contactPhone},
+                #{areaSize}, #{capacity}, COALESCE(#{sortNo}, 0), #{remark}, COALESCE(#{status}, 1), NOW(), NOW())
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.Warehouse">
+        UPDATE warehouse
+        SET warehouse_code = #{warehouseCode},
+            warehouse_name = #{warehouseName},
+            warehouse_type = #{warehouseType},
+            address        = #{address},
+            contact_person = #{contactPerson},
+            contact_phone  = #{contactPhone},
+            area_size      = #{areaSize},
+            capacity       = #{capacity},
+            sort_no        = COALESCE(#{sortNo}, 0),
+            remark         = #{remark},
+            status         = #{status},
+            update_time    = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM warehouse WHERE id = #{id}
+    </delete>
+
+    <select id="countLocationByWarehouseId" resultType="int">
+        SELECT COUNT(*)
+        FROM location
+        WHERE warehouse_id = #{id}
+    </select>
+
+    <select id="countInventoryByWarehouseId" resultType="int">
+        SELECT COUNT(*)
+        FROM inventory
+        WHERE warehouse_id = #{id}
+          AND (COALESCE(stock_num, 0) != 0 OR COALESCE(locked_num, 0) != 0)
+    </select>
+
+</mapper>

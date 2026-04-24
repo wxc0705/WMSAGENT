@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.SalesOrderMapper">
+    <resultMap id="salesOrderMap" type="com.warehouse.entity.SalesOrder">
+        <id column="id" property="id"/>
+        <result column="order_no" property="orderNo"/>
+        <result column="customer_id" property="customerId"/>
+        <result column="warehouse_id" property="warehouseId"/>
+        <result column="order_date" property="orderDate"/>
+        <result column="total_amount" property="totalAmount"/>
+        <result column="status" property="status"/>
+        <result column="out_status" property="outStatus"/>
+        <result column="apply_out_status" property="applyOutStatus"/>
+        <result column="apply_out_time" property="applyOutTime"/>
+        <result column="apply_out_user" property="applyOutUser"/>
+        <result column="remark" property="remark"/>
+        <result column="create_user" property="createUser"/>
+        <result column="audit_user" property="auditUser"/>
+        <result column="audit_time" property="auditTime"/>
+        <result column="audit_remark" property="auditRemark"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_user" property="updateUser"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <select id="selectAll" resultMap="salesOrderMap">
+        SELECT *
+        FROM sales_order
+        WHERE is_deleted = 0
+    </select>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="salesOrderMap">
+        SELECT *
+        FROM sales_order
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.SalesOrder" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sales_order
+        (order_no, customer_id, warehouse_id, order_date, total_amount, status, out_status,
+         remark, create_user, create_time, update_user, update_time, is_deleted)
+        VALUES (#{orderNo}, #{customerId}, #{warehouseId}, COALESCE(#{orderDate}, NOW()), #{totalAmount}, #{status},
+                #{outStatus},
+                #{remark}, #{createUser}, NOW(), #{updateUser}, NOW(), 0)
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.SalesOrder">
+        UPDATE sales_order
+        SET order_no     = #{orderNo},
+            customer_id  = #{customerId},
+            warehouse_id = #{warehouseId},
+            order_date   = #{orderDate},
+            total_amount = #{totalAmount},
+            status       = #{status},
+            out_status   = #{outStatus},
+            remark       = #{remark},
+            update_user  = #{updateUser},
+            update_time  = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <update id="audit">
+        UPDATE sales_order
+        SET status       = #{status},
+            audit_user   = #{auditUser},
+            audit_time   = NOW(),
+            audit_remark = #{auditRemark},
+            update_user  = #{auditUser},
+            update_time  = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <update id="updateOutStatus">
+        UPDATE sales_order
+        SET out_status  = #{outStatus},
+            status      = CASE WHEN #{outStatus} = 'ALL_OUT' THEN 'FINISHED' ELSE status END,
+            update_time = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <update id="markOutApplied">
+        UPDATE sales_order
+        SET apply_out_status = 'APPLIED',
+            apply_out_time   = NOW(),
+            apply_out_user   = #{userId},
+            update_user      = #{userId},
+            update_time      = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND apply_out_status = 'NOT_APPLY'
+    </update>
+
+    <delete id="delete" parameterType="java.lang.Long">
+        UPDATE sales_order
+        SET is_deleted  = 1,
+            update_time = NOW()
+        WHERE id = #{id}
+    </delete>
+</mapper>

@@ -1,0 +1,17 @@
+target/
+*.class
+*.log
+
+.idea/
+*.iml
+
+.DS_Store
+Thumbs.db
+
+out/
+build/
+
+node_modules/
+dist/
+
+.env

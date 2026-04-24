@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.StockInMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stock_in
+        (in_no, source_type, source_id, source_no, warehouse_id, supplier_id, supplier, total_num, status, remark,
+         create_user, create_time)
+        VALUES (#{inNo}, #{sourceType}, #{sourceId}, #{sourceNo}, #{warehouseId}, #{supplierId}, #{supplier},
+                #{totalNum}, #{status}, #{remark}, #{createUser}, NOW())
+    </insert>
+
+    <select id="findAll" resultType="com.warehouse.entity.StockIn">
+        SELECT *
+        FROM stock_in
+        ORDER BY create_time DESC
+    </select>
+
+    <select id="findByCondition" resultType="com.warehouse.entity.StockIn">
+        SELECT si.*
+        FROM stock_in si
+        LEFT JOIN supplier s ON s.id = si.supplier_id
+        LEFT JOIN warehouse w ON w.id = si.warehouse_id
+        LEFT JOIN user u ON u.id = si.create_user
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                si.in_no LIKE CONCAT('%', #{search}, '%')
+                OR si.remark LIKE CONCAT('%', #{search}, '%')
+                OR s.supplier_name LIKE CONCAT('%', #{search}, '%')
+                OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR u.real_name LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND si.status = #{status}
+            </if>
+            <if test="sourceType != null and sourceType != ''">
+                AND si.source_type = #{sourceType}
+            </if>
+            <if test="warehouseId != null">
+                AND si.warehouse_id = #{warehouseId}
+            </if>
+            <if test="supplierId != null">
+                AND si.supplier_id = #{supplierId}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(si.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(si.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY si.create_time DESC, si.id DESC
+    </select>
+
+    <select id="findById" resultType="com.warehouse.entity.StockIn">
+        SELECT *
+        FROM stock_in
+        WHERE id = #{id}
+    </select>
+
+    <select id="countBySource" resultType="int">
+        SELECT COUNT(*)
+        FROM stock_in
+        WHERE source_type = #{sourceType}
+          AND source_id = #{sourceId}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE stock_in
+        SET status = #{status}
+        WHERE id = #{id}
+    </update>
+
+    <update id="markConfirming">
+        UPDATE stock_in
+        SET status      = 'PROCESSING',
+            update_time = NOW()
+        WHERE id = #{id}
+          AND status IN ('NEW', 'APPROVED')
+    </update>
+
+    <update id="updateApproved">
+        UPDATE stock_in
+        SET status       = #{status},
+            approve_user = #{approveUser},
+            approve_time = NOW(),
+            confirm_user = #{approveUser},
+            confirm_time = NOW(),
+            update_time  = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <select id="getTodayInStock" resultType="int">
+        SELECT COALESCE(SUM(total_num), 0)
+        FROM stock_in
+        WHERE DATE (create_time) = CURDATE()
+    </select>
+
+</mapper>

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.SalesOrderItemMapper">
+    <resultMap id="salesOrderItemMap" type="com.warehouse.entity.SalesOrderItem">
+        <id column="id" property="id"/>
+        <result column="order_id" property="orderId"/>
+        <result column="product_id" property="productId"/>
+        <result column="product_name" property="productName"/>
+        <result column="sku_code" property="skuCode"/>
+        <result column="spec" property="spec"/>
+        <result column="unit" property="unit"/>
+        <result column="quantity" property="quantity"/>
+        <result column="unit_price" property="unitPrice"/>
+        <result column="subtotal" property="subtotal"/>
+        <result column="shipped_qty" property="shippedQty"/>
+        <result column="sort_no" property="sortNo"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="is_deleted" property="isDeleted"/>
+    </resultMap>
+
+    <select id="selectByOrderId" parameterType="java.lang.Long" resultMap="salesOrderItemMap">
+        SELECT *
+        FROM sales_order_item
+        WHERE order_id = #{orderId}
+          AND is_deleted = 0
+        ORDER BY sort_no, id
+    </select>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="salesOrderItemMap">
+        SELECT *
+        FROM sales_order_item
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.SalesOrderItem" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sales_order_item
+        (order_id, product_id, product_name, sku_code, spec, unit, quantity, unit_price, subtotal,
+         shipped_qty, sort_no, create_time, update_time, is_deleted)
+        VALUES (#{orderId}, #{productId}, #{productName}, #{skuCode}, #{spec}, #{unit}, #{quantity}, #{unitPrice},
+                #{subtotal},
+                COALESCE(#{shippedQty}, 0), COALESCE(#{sortNo}, 0), NOW(), NOW(), 0)
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.SalesOrderItem">
+        UPDATE sales_order_item
+        SET order_id     = #{orderId},
+            product_id   = #{productId},
+            product_name = #{productName},
+            sku_code     = #{skuCode},
+            spec         = #{spec},
+            unit         = #{unit},
+            quantity     = #{quantity},
+            unit_price   = #{unitPrice},
+            subtotal     = #{subtotal},
+            sort_no      = #{sortNo},
+            update_time  = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <update id="increaseShippedQty">
+        UPDATE sales_order_item
+        SET shipped_qty = shipped_qty + #{quantity},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND shipped_qty + #{quantity} &lt;= quantity
+    </update>
+
+    <delete id="delete" parameterType="java.lang.Long">
+        UPDATE sales_order_item
+        SET is_deleted  = 1,
+            update_time = NOW()
+        WHERE id = #{id}
+    </delete>
+</mapper>

@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.PurchaseOrderMapper">
+    <resultMap id="purchaseOrderMap" type="com.warehouse.entity.PurchaseOrder">
+        <id column="id" property="id"/>
+        <result column="order_no" property="orderNo"/>
+        <result column="supplier_id" property="supplierId"/>
+        <result column="warehouse_id" property="warehouseId"/>
+        <result column="order_date" property="orderDate"/>
+        <result column="expected_arrival_date" property="expectedArrivalDate"/>
+        <result column="total_amount" property="totalAmount"/>
+        <result column="status" property="status"/>
+        <result column="in_status" property="inStatus"/>
+        <result column="apply_in_status" property="applyInStatus"/>
+        <result column="apply_in_time" property="applyInTime"/>
+        <result column="apply_in_user" property="applyInUser"/>
+        <result column="remark" property="remark"/>
+        <result column="create_user" property="createUser"/>
+        <result column="audit_user" property="auditUser"/>
+        <result column="audit_time" property="auditTime"/>
+        <result column="audit_remark" property="auditRemark"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_user" property="updateUser"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="is_deleted" property="isDeleted"/>
+        <result column="supplier_name" property="supplierName"/>
+        <result column="warehouse_name" property="warehouseName"/>
+        <result column="create_user_name" property="createUserName"/>
+        <result column="audit_user_name" property="auditUserName"/>
+        <result column="item_count" property="itemCount"/>
+        <result column="total_quantity" property="totalQuantity"/>
+        <result column="received_quantity" property="receivedQuantity"/>
+    </resultMap>
+
+    <sql id="purchaseOrderBusinessSelect">
+        SELECT po.id,
+               po.order_no,
+               po.supplier_id,
+               po.warehouse_id,
+               po.order_date,
+               po.expected_arrival_date,
+               po.total_amount,
+               po.status,
+               po.in_status,
+               po.apply_in_status,
+               po.apply_in_time,
+               po.apply_in_user,
+               po.remark,
+               po.create_user,
+               po.audit_user,
+               po.audit_time,
+               po.audit_remark,
+               po.create_time,
+               po.update_user,
+               po.update_time,
+               po.is_deleted,
+               s.supplier_name,
+               w.warehouse_name,
+               cu.real_name                        AS create_user_name,
+               au.real_name                        AS audit_user_name,
+               COALESCE(item.item_count, 0)        AS item_count,
+               COALESCE(item.total_quantity, 0)    AS total_quantity,
+               COALESCE(item.received_quantity, 0) AS received_quantity
+        FROM purchase_order po
+                 LEFT JOIN supplier s ON s.id = po.supplier_id
+                 LEFT JOIN warehouse w ON w.id = po.warehouse_id
+                 LEFT JOIN user cu ON cu.id = po.create_user
+                 LEFT JOIN user au ON au.id = po.audit_user
+                 LEFT JOIN (SELECT order_id,
+                                   COUNT(*)                       AS item_count,
+                                   SUM(COALESCE(quantity, 0))     AS total_quantity,
+                                   SUM(COALESCE(received_qty, 0)) AS received_quantity
+                            FROM purchase_order_item
+                            WHERE is_deleted = 0
+                            GROUP BY order_id) item ON item.order_id = po.id
+        WHERE po.is_deleted = 0
+    </sql>
+
+    <select id="selectAll" resultMap="purchaseOrderMap">
+        <include refid="purchaseOrderBusinessSelect"/>
+        ORDER BY po.create_time DESC, po.id DESC
+    </select>
+
+    <select id="selectByCondition" resultMap="purchaseOrderMap">
+        <include refid="purchaseOrderBusinessSelect"/>
+        <if test="search != null and search != ''">
+            AND (
+            po.order_no LIKE CONCAT('%', #{search}, '%')
+            OR s.supplier_name LIKE CONCAT('%', #{search}, '%')
+            OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+            OR po.remark LIKE CONCAT('%', #{search}, '%')
+            )
+        </if>
+        <if test="status != null and status != ''">
+            AND po.status = #{status}
+        </if>
+        <if test="inStatus != null and inStatus != ''">
+            AND po.in_status = #{inStatus}
+        </if>
+        <if test="supplierId != null">
+            AND po.supplier_id = #{supplierId}
+        </if>
+        <if test="warehouseId != null">
+            AND po.warehouse_id = #{warehouseId}
+        </if>
+        <if test="startDate != null and startDate != ''">
+            AND DATE(po.create_time) &gt;= #{startDate}
+        </if>
+        <if test="endDate != null and endDate != ''">
+            AND DATE(po.create_time) &lt;= #{endDate}
+        </if>
+        ORDER BY po.create_time DESC, po.id DESC
+    </select>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="purchaseOrderMap">
+        <include refid="purchaseOrderBusinessSelect"/>
+        AND po.id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.PurchaseOrder" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO purchase_order
+        (order_no, supplier_id, warehouse_id, order_date, expected_arrival_date, total_amount,
+         status, in_status, remark, create_user, create_time, update_user, update_time, is_deleted)
+        VALUES (#{orderNo}, #{supplierId}, #{warehouseId}, COALESCE(#{orderDate}, NOW()), #{expectedArrivalDate},
+                #{totalAmount},
+                #{status}, #{inStatus}, #{remark}, #{createUser}, NOW(), #{updateUser}, NOW(), 0)
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.PurchaseOrder">
+        UPDATE purchase_order
+        SET order_no              = #{orderNo},
+            supplier_id           = #{supplierId},
+            warehouse_id          = #{warehouseId},
+            order_date            = #{orderDate},
+            expected_arrival_date = #{expectedArrivalDate},
+            total_amount          = #{totalAmount},
+            status                = #{status},
+            in_status             = #{inStatus},
+            remark                = #{remark},
+            update_user           = #{updateUser},
+            update_time           = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <update id="audit">
+        UPDATE purchase_order
+        SET status       = #{status},
+            audit_user   = #{auditUser},
+            audit_time   = NOW(),
+            audit_remark = #{auditRemark},
+            update_user  = #{auditUser},
+            update_time  = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <update id="updateInStatus">
+        UPDATE purchase_order
+        SET in_status   = #{inStatus},
+            status      = CASE WHEN #{inStatus} = 'ALL_IN' THEN 'FINISHED' ELSE status END,
+            update_time = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+    </update>
+
+    <update id="markInApplied">
+        UPDATE purchase_order
+        SET apply_in_status = 'APPLIED',
+            apply_in_time   = NOW(),
+            apply_in_user   = #{userId},
+            update_user     = #{userId},
+            update_time     = NOW()
+        WHERE id = #{id}
+          AND is_deleted = 0
+          AND apply_in_status = 'NOT_APPLY'
+    </update>
+
+    <delete id="delete" parameterType="java.lang.Long">
+        UPDATE purchase_order
+        SET is_deleted  = 1,
+            update_time = NOW()
+        WHERE id = #{id}
+    </delete>
+</mapper>

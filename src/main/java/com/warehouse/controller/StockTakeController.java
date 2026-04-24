@@ -1,0 +1,46 @@
+package com.warehouse.controller;
+
+import com.warehouse.common.Result;
+import com.warehouse.dto.StockTakeDTO;
+import com.warehouse.dto.StockTakeItemUpdateDTO;
+import com.warehouse.service.StockTakeService;
+import com.warehouse.vo.StockTakeVO;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/stockTake")
+public class StockTakeController {
+
+    @Autowired
+    private StockTakeService stockTakeService;
+
+    @PostMapping("/create")
+    public Result<Void> create(@RequestBody StockTakeDTO stockTakeDTO, HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("userId");
+        stockTakeService.createStockTake(stockTakeDTO, userId);
+        return Result.success();
+    }
+
+    @PostMapping("/updateItem")
+    public Result<Void> updateItem(@RequestBody StockTakeItemUpdateDTO updateDTO) {
+        stockTakeService.updateStockTakeItem(updateDTO);
+        return Result.success();
+    }
+
+    @PostMapping("/finish/{id}")
+    public Result<Void> finish(@PathVariable Long id, HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("userId");
+        stockTakeService.finishStockTake(id, userId);
+        return Result.success();
+    }
+
+    @GetMapping("/list")
+    public Result<List<StockTakeVO>> list() {
+        List<StockTakeVO> stockTakes = stockTakeService.getStockTakeList();
+        return Result.success(stockTakes);
+    }
+}

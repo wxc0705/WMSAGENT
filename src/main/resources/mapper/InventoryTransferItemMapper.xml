@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.InventoryTransferItemMapper">
+    <resultMap id="inventoryTransferItemMap" type="com.warehouse.entity.InventoryTransferItem">
+        <id column="id" property="id"/>
+        <result column="transfer_id" property="transferId"/>
+        <result column="product_id" property="productId"/>
+        <result column="product_name" property="productName"/>
+        <result column="sku_code" property="skuCode"/>
+        <result column="spec" property="spec"/>
+        <result column="unit" property="unit"/>
+        <result column="quantity" property="quantity"/>
+        <result column="from_warehouse_id" property="fromWarehouseId"/>
+        <result column="from_location_id" property="fromLocationId"/>
+        <result column="to_warehouse_id" property="toWarehouseId"/>
+        <result column="to_location_id" property="toLocationId"/>
+    </resultMap>
+
+    <select id="selectByTransferId" parameterType="java.lang.Long" resultMap="inventoryTransferItemMap">
+        SELECT *
+        FROM inventory_transfer_item
+        WHERE transfer_id = #{transferId}
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.InventoryTransferItem" useGeneratedKeys="true"
+            keyProperty="id">
+        INSERT INTO inventory_transfer_item
+        (transfer_id, product_id, product_name, sku_code, spec, unit, quantity,
+         from_warehouse_id, from_location_id, to_warehouse_id, to_location_id)
+        VALUES (#{transferId}, #{productId}, #{productName}, #{skuCode}, #{spec}, #{unit}, #{quantity},
+                #{fromWarehouseId}, #{fromLocationId}, #{toWarehouseId}, #{toLocationId})
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.InventoryTransferItem">
+        UPDATE inventory_transfer_item
+        SET transfer_id       = #{transferId},
+            product_id        = #{productId},
+            product_name      = #{productName},
+            sku_code          = #{skuCode},
+            spec              = #{spec},
+            unit              = #{unit},
+            quantity          = #{quantity},
+            from_warehouse_id = #{fromWarehouseId},
+            from_location_id  = #{fromLocationId},
+            to_warehouse_id   = #{toWarehouseId},
+            to_location_id    = #{toLocationId}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="delete" parameterType="java.lang.Long">
+        DELETE
+        FROM inventory_transfer_item
+        WHERE id = #{id}
+    </delete>
+</mapper>

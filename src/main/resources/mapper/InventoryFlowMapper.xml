@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.InventoryFlowMapper">
+    <insert id="insert" parameterType="com.warehouse.entity.InventoryFlow" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO inventory_flow
+        (biz_type, biz_id, source_no, biz_item_id, product_id, warehouse_id, location_id,
+         change_num, before_stock, after_stock, operator_id, remark, create_time)
+        VALUES (#{bizType}, #{bizId}, #{sourceNo}, #{bizItemId}, #{productId}, #{warehouseId}, #{locationId},
+                #{changeNum}, #{beforeStock}, #{afterStock}, #{operatorId}, #{remark}, NOW())
+    </insert>
+</mapper>

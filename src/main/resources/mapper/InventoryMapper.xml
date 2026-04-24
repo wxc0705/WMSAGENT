@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.InventoryMapper">
+
+    <select id="findAll" resultType="com.warehouse.entity.Inventory">
+        SELECT * FROM inventory
+        <where>
+            <if test="productId != null">
+                AND product_id = #{productId}
+            </if>
+            <if test="warehouseId != null">
+                AND warehouse_id = #{warehouseId}
+            </if>
+        </where>
+        ORDER BY update_time DESC
+    </select>
+
+    <select id="findByCondition" resultType="com.warehouse.entity.Inventory">
+        SELECT i.*
+        FROM inventory i
+        LEFT JOIN product p ON i.product_id = p.id
+        LEFT JOIN location l ON i.location_id = l.id
+        <where>
+            <if test="productId != null">
+                AND i.product_id = #{productId}
+            </if>
+            <if test="warehouseId != null">
+                AND i.warehouse_id = #{warehouseId}
+            </if>
+            <if test="search != null and search != ''">
+                AND (p.product_name LIKE CONCAT('%', #{search}, '%')
+                OR p.sku_code LIKE CONCAT('%', #{search}, '%')
+                OR l.location_code LIKE CONCAT('%', #{search}, '%'))
+            </if>
+        </where>
+        ORDER BY i.update_time DESC
+    </select>
+
+    <select id="findByProductAndWarehouse" resultType="com.warehouse.entity.Inventory">
+        SELECT *
+        FROM inventory
+        WHERE product_id = #{productId}
+          AND warehouse_id = #{warehouseId}
+    </select>
+
+    <select id="findByProductWarehouseLocation" resultType="com.warehouse.entity.Inventory">
+        SELECT * FROM inventory
+        WHERE product_id = #{productId}
+        AND warehouse_id = #{warehouseId}
+        <choose>
+            <when test="locationId == null">
+                AND location_id IS NULL
+            </when>
+            <otherwise>
+                AND location_id = #{locationId}
+            </otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
+    <select id="findOccupiedByLocationForOtherProduct" resultType="com.warehouse.entity.Inventory">
+        SELECT *
+        FROM inventory
+        WHERE warehouse_id = #{warehouseId}
+          AND location_id = #{locationId}
+          AND product_id != #{productId}
+          AND (COALESCE (stock_num
+            , 0) != 0
+           OR COALESCE (locked_num
+            , 0) != 0)
+            LIMIT 1
+    </select>
+
+    <select id="findAvailableByProductWarehouse" resultType="com.warehouse.entity.Inventory">
+        SELECT *
+        FROM inventory
+        WHERE product_id = #{productId}
+          AND warehouse_id = #{warehouseId}
+          AND stock_num - locked_num > 0
+        ORDER BY CASE WHEN location_id IS NULL THEN 1 ELSE 0 END,
+                 location_id ASC,
+                 id ASC
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO inventory (product_id, warehouse_id, location_id, stock_num, locked_num, update_time)
+        VALUES (#{productId}, #{warehouseId}, #{locationId}, #{stockNum}, COALESCE(#{lockedNum}, 0), NOW())
+    </insert>
+
+    <select id="findById" resultType="com.warehouse.entity.Inventory">
+        SELECT *
+        FROM inventory
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateStock">
+        UPDATE inventory
+        SET stock_num   = #{stockNum},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateManual" parameterType="com.warehouse.entity.Inventory">
+        UPDATE inventory
+        SET stock_num   = #{stockNum},
+            locked_num  = COALESCE(#{lockedNum}, locked_num),
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="addStock">
+        UPDATE inventory
+        SET stock_num   = stock_num + #{quantity},
+            update_time = NOW()
+        WHERE product_id = #{productId}
+          AND warehouse_id = #{warehouseId}
+    </update>
+
+    <update id="reduceStock">
+        UPDATE inventory
+        SET stock_num   = stock_num - #{quantity},
+            update_time = NOW()
+        WHERE product_id = #{productId}
+          AND warehouse_id = #{warehouseId}
+    </update>
+
+    <update id="addStockById">
+        UPDATE inventory
+        SET stock_num   = stock_num + #{quantity},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="reduceStockById">
+        UPDATE inventory
+        SET stock_num   = stock_num - #{quantity},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND stock_num - locked_num >= #{quantity}
+    </update>
+
+    <delete id="deleteById">
+        DELETE
+        FROM inventory
+        WHERE id = #{id}
+    </delete>
+
+    <select id="getTotalStock" resultType="int">
+        SELECT SUM(stock_num)
+        FROM inventory
+    </select>
+
+</mapper>

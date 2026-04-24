@@ -1,0 +1,22 @@
+package com.warehouse.mapper;
+
+import com.warehouse.entity.InventoryTransfer;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+
+public interface InventoryTransferMapper {
+    List<InventoryTransfer> selectAll();
+
+    InventoryTransfer selectById(Long id);
+
+    int insert(InventoryTransfer inventoryTransfer);
+
+    int update(InventoryTransfer inventoryTransfer);
+
+    int markExecuting(@Param("id") Long id);
+
+    int finish(@Param("id") Long id, @Param("approveUser") Long approveUser);
+
+    int delete(Long id);
+}

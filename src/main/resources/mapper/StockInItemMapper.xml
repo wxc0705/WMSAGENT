@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.StockInItemMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stock_in_item
+        (stock_in_id, source_item_id, product_id, product_name, sku_code, spec, unit, quantity, location_id)
+        VALUES (#{stockInId}, #{sourceItemId}, #{productId}, #{productName}, #{skuCode}, #{spec}, #{unit}, #{quantity},
+                #{locationId})
+    </insert>
+
+    <select id="findByStockInId" resultType="com.warehouse.entity.StockInItem">
+        SELECT *
+        FROM stock_in_item
+        WHERE stock_in_id = #{stockInId}
+    </select>
+
+    <select id="existsBySource" resultType="int">
+        SELECT COUNT(1)
+        FROM stock_in_item
+        WHERE stock_in_id != #{stockInId}
+          AND source_item_id = #{sourceItemId}
+    </select>
+
+</mapper>

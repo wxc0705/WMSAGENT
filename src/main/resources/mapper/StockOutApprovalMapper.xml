@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.StockOutApprovalMapper">
+    <resultMap id="stockOutApprovalMap" type="com.warehouse.entity.StockOutApproval">
+        <id column="id" property="id"/>
+        <result column="stock_out_id" property="stockOutId"/>
+        <result column="approver_id" property="approverId"/>
+        <result column="approval_status" property="approvalStatus"/>
+        <result column="approval_time" property="approvalTime"/>
+        <result column="approval_comment" property="approvalComment"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <select id="selectAll" resultMap="stockOutApprovalMap">
+        SELECT *
+        FROM stock_out_approval
+    </select>
+
+    <select id="selectById" parameterType="java.lang.Long" resultMap="stockOutApprovalMap">
+        SELECT *
+        FROM stock_out_approval
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByStockOutId" parameterType="java.lang.Long" resultMap="stockOutApprovalMap">
+        SELECT *
+        FROM stock_out_approval
+        WHERE stock_out_id = #{stockOutId}
+    </select>
+
+    <insert id="insert" parameterType="com.warehouse.entity.StockOutApproval" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stock_out_approval (stock_out_id, approver_id, approval_status, approval_time, approval_comment,
+                                        create_time)
+        VALUES (#{stockOutId}, #{approverId}, #{approvalStatus}, #{approvalTime}, #{approvalComment}, NOW())
+    </insert>
+
+    <update id="update" parameterType="com.warehouse.entity.StockOutApproval">
+        UPDATE stock_out_approval
+        SET stock_out_id     = #{stockOutId},
+            approver_id      = #{approverId},
+            approval_status  = #{approvalStatus},
+            approval_time    = #{approvalTime},
+            approval_comment = #{approvalComment}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="delete" parameterType="java.lang.Long">
+        DELETE
+        FROM stock_out_approval
+        WHERE id = #{id}
+    </delete>
+</mapper>
