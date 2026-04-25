@@ -197,14 +197,14 @@ public class StockInServiceImpl implements StockInService {
     private void publishStockInConfirmed(StockIn stockIn) {
         NotificationMessage message = new NotificationMessage();
         message.setType("STOCK_IN_CONFIRMED");
-        message.setTitle("入库已完成");
-        message.setContent("入库单 " + stockIn.getInNo() + " 已确认入库，数量 " + defaultZero(stockIn.getTotalNum()));
+        message.setTitle("有新商品入库");
+        message.setContent("入库单 " + stockIn.getInNo() + " 已确认入库，新入库数量 " + defaultZero(stockIn.getTotalNum()));
         message.setBusinessType("STOCK_IN");
         message.setBusinessId(stockIn.getId());
         message.setBusinessNo(stockIn.getInNo());
         message.setWarehouseId(stockIn.getWarehouseId());
         message.setRoute("/stockInApproval");
-        message.setRoles(List.of("Administrator", "Warehouse Staff", "Purchasing Staff"));
+        message.setRoles(List.of("Administrator", "Purchasing Staff", "Sales Staff"));
         // 库存已经写入后再通知，避免用户看到完成通知但库存还没落库。
         notificationPublisher.publishAfterCommit(message);
     }
@@ -220,7 +220,7 @@ public class StockInServiceImpl implements StockInService {
         message.setBusinessNo(stockIn.getInNo());
         message.setWarehouseId(stockIn.getWarehouseId());
         message.setRoute("/stockInApproval");
-        message.setRoles(List.of("Administrator", "Warehouse Staff", "Purchasing Staff"));
+        message.setRoles(List.of("Warehouse Staff"));
         // 发起入库申请后通知仓库专员处理；发布器会在事务提交后按角色拆分到 RabbitMQ 队列。
         notificationPublisher.publishAfterCommit(message);
     }
@@ -232,13 +232,25 @@ public class StockInServiceImpl implements StockInService {
         int beforeStock = 0;
         int afterStock;
         if (inventory == null) {
-            inventory = new Inventory();
-            inventory.setProductId(item.getProductId());
-            inventory.setWarehouseId(stockIn.getWarehouseId());
-            inventory.setLocationId(item.getLocationId());
-            inventory.setStockNum(item.getQuantity());
-            inventory.setLockedNum(0);
-            inventoryMapper.insert(inventory);
+            Inventory locationInventory = inventoryMapper.findByWarehouseLocation(stockIn.getWarehouseId(), item.getLocationId());
+            if (locationInventory != null) {
+                if (defaultZero(locationInventory.getStockNum()) != 0 || defaultZero(locationInventory.getLockedNum()) != 0) {
+                    throw new BusinessException("入库库位已被其他商品占用，请选择空库位或同商品库位");
+                }
+                int updated = inventoryMapper.reuseEmptyLocationInventory(
+                        locationInventory.getId(), item.getProductId(), item.getQuantity());
+                if (updated == 0) {
+                    throw new BusinessException("入库库位库存状态已变化，请刷新后重试");
+                }
+            } else {
+                inventory = new Inventory();
+                inventory.setProductId(item.getProductId());
+                inventory.setWarehouseId(stockIn.getWarehouseId());
+                inventory.setLocationId(item.getLocationId());
+                inventory.setStockNum(item.getQuantity());
+                inventory.setLockedNum(0);
+                inventoryMapper.insert(inventory);
+            }
             afterStock = item.getQuantity();
         } else {
             beforeStock = inventory.getStockNum() == null ? 0 : inventory.getStockNum();

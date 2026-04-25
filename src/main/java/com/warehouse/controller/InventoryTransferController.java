@@ -1,6 +1,7 @@
 package com.warehouse.controller;
 
 import com.warehouse.common.Result;
+import com.warehouse.dto.SalesTransferRequestDTO;
 import com.warehouse.entity.InventoryTransfer;
 import com.warehouse.entity.InventoryTransferItem;
 import com.warehouse.service.InventoryTransferService;
@@ -19,8 +20,12 @@ public class InventoryTransferController {
     private InventoryTransferService inventoryTransferService;
 
     @GetMapping("/list")
-    public Result<List<InventoryTransfer>> list() {
-        return Result.success(inventoryTransferService.list());
+    public Result<List<InventoryTransfer>> list(@RequestParam(required = false) String search,
+                                                @RequestParam(required = false) String status,
+                                                @RequestParam(required = false) Long warehouseId,
+                                                @RequestParam(required = false) String startDate,
+                                                @RequestParam(required = false) String endDate) {
+        return Result.success(inventoryTransferService.list(search, status, warehouseId, startDate, endDate));
     }
 
     @GetMapping("/get/{id}")
@@ -41,9 +46,17 @@ public class InventoryTransferController {
         return Result.success();
     }
 
+    @PostMapping("/request-sales")
+    public Result<Void> requestFromSales(@RequestBody SalesTransferRequestDTO request,
+                                         HttpServletRequest servletRequest) {
+        Long userId = (Long) servletRequest.getAttribute("userId");
+        inventoryTransferService.requestFromSalesOrder(request, userId);
+        return Result.success();
+    }
+
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody InventoryTransfer transfer) {
-        inventoryTransferService.update(transfer);
+    public Result<Void> update(@RequestBody InventoryTransferRequest request) {
+        inventoryTransferService.update(request.getTransfer(), request.getItems());
         return Result.success();
     }
 

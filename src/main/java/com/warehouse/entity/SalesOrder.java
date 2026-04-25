@@ -18,6 +18,9 @@ public class SalesOrder {
     private String applyOutStatus;
     private Date applyOutTime;
     private Long applyOutUser;
+    private String transferApplyStatus;
+    private Long transferId;
+    private String transferNo;
     private String remark;
     private Long createUser;
     private Long auditUser;
@@ -27,4 +30,12 @@ public class SalesOrder {
     private Long updateUser;
     private Date updateTime;
     private Integer isDeleted;
+
+    private String customerName;
+    private String warehouseName;
+    private String createUserName;
+    private String auditUserName;
+    private Integer itemCount;
+    private Integer totalQuantity;
+    private Integer shippedQuantity;
 }

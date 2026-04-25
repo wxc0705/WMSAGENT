@@ -74,16 +74,20 @@ public class UserServiceImpl implements UserService {
         return loginVO;
     }
 
+    // 获取所有用户列表
     @Override
     public List<User> getUserList() {
-        return userMapper.findAll();
+        return userMapper.findAll(); // 调用 mapper 查询所有用户
     }
 
+    // 添加用户
     @Override
     public void addUser(UserAddDTO userAddDTO) {
+        // 判断添加用户是否为空
         if (userAddDTO == null || isBlank(userAddDTO.getUsername()) || isBlank(userAddDTO.getPassword())) {
             throw new BusinessException("用户名和初始密码不能为空");
         }
+        // 判断用户名是否已存在
         User existUser = userMapper.findByUsername(userAddDTO.getUsername().trim());
         if (existUser != null) {
             throw new BusinessException("用户名已存在");
@@ -91,13 +95,16 @@ public class UserServiceImpl implements UserService {
 
         User user = new User();
         user.setUsername(userAddDTO.getUsername().trim());
+        // 进行密码加密
         user.setPassword(passwordUtil.encode(userAddDTO.getPassword()));
         user.setRealName(userAddDTO.getRealName());
+        // 使用 normalizeRole 方法对角色进行赋权
         user.setRole(normalizeRole(userAddDTO.getRole() != null ? userAddDTO.getRole() : "Warehouse Staff"));
         user.setStatus(1);
         userMapper.insert(user);
     }
 
+    // 实现更新用户
     @Override
     public void updateUser(UserUpdateDTO userUpdateDTO) {
         if (userUpdateDTO == null || userUpdateDTO.getId() == null) {
@@ -109,10 +116,12 @@ public class UserServiceImpl implements UserService {
         }
         user.setRealName(userUpdateDTO.getRealName());
         user.setRole(normalizeRole(userUpdateDTO.getRole()));
+        // 判断是否为空，为空使用原始值
         user.setStatus(userUpdateDTO.getStatus() == null ? user.getStatus() : userUpdateDTO.getStatus());
         userMapper.update(user);
     }
 
+    // 实现更新用户状态
     @Override
     public void updateStatus(Long id, Integer status) {
         if (id == null || status == null || (status != 0 && status != 1)) {
@@ -138,7 +147,9 @@ public class UserServiceImpl implements UserService {
             return null;
         }
 
+        // 去空格
         String role = rawRole.trim();
+        // 防止不用地区用户使用 Locale.ROOT 确保 toUpperCase() 方法不受系统语言环境影响，始终使用标准的 ASCII 规则进行大小写转换
         switch (role.toUpperCase(Locale.ROOT)) {
             case "ADMIN":
             case "ADMINISTRATOR":

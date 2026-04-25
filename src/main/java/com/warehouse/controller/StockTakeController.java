@@ -39,8 +39,12 @@ public class StockTakeController {
     }
 
     @GetMapping("/list")
-    public Result<List<StockTakeVO>> list() {
-        List<StockTakeVO> stockTakes = stockTakeService.getStockTakeList();
+    public Result<List<StockTakeVO>> list(@RequestParam(required = false) String search,
+                                          @RequestParam(required = false) String status,
+                                          @RequestParam(required = false) Long warehouseId,
+                                          @RequestParam(required = false) String startDate,
+                                          @RequestParam(required = false) String endDate) {
+        List<StockTakeVO> stockTakes = stockTakeService.getStockTakeList(search, status, warehouseId, startDate, endDate);
         return Result.success(stockTakes);
     }
 }

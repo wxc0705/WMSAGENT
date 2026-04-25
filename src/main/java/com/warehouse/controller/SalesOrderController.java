@@ -19,8 +19,14 @@ public class SalesOrderController {
     private SalesOrderService salesOrderService;
 
     @GetMapping("/list")
-    public Result<List<SalesOrder>> list() {
-        return Result.success(salesOrderService.list());
+    public Result<List<SalesOrder>> list(@RequestParam(required = false) String search,
+                                         @RequestParam(required = false) String status,
+                                         @RequestParam(required = false) String outStatus,
+                                         @RequestParam(required = false) Long customerId,
+                                         @RequestParam(required = false) Long warehouseId,
+                                         @RequestParam(required = false) String startDate,
+                                         @RequestParam(required = false) String endDate) {
+        return Result.success(salesOrderService.list(search, status, outStatus, customerId, warehouseId, startDate, endDate));
     }
 
     @GetMapping("/get/{id}")
@@ -42,10 +48,10 @@ public class SalesOrderController {
     }
 
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody SalesOrder order, HttpServletRequest servletRequest) {
+    public Result<Void> update(@RequestBody SalesOrderRequest request, HttpServletRequest servletRequest) {
         Long userId = (Long) servletRequest.getAttribute("userId");
-        order.setUpdateUser(userId);
-        salesOrderService.update(order);
+        request.getOrder().setUpdateUser(userId);
+        salesOrderService.update(request.getOrder(), request.getItems());
         return Result.success();
     }
 

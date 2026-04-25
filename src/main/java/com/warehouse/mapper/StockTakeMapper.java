@@ -12,6 +12,12 @@ public interface StockTakeMapper {
 
     List<StockTake> findAll();
 
+    List<StockTake> findByCondition(@Param("search") String search,
+                                    @Param("status") String status,
+                                    @Param("warehouseId") Long warehouseId,
+                                    @Param("startDate") String startDate,
+                                    @Param("endDate") String endDate);
+
     StockTake findById(@Param("id") Long id);
 
     int markConfirming(@Param("id") Long id);

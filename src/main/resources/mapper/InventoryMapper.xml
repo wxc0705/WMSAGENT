@@ -58,6 +58,20 @@
         LIMIT 1
     </select>
 
+    <select id="findByWarehouseLocation" resultType="com.warehouse.entity.Inventory">
+        SELECT * FROM inventory
+        WHERE warehouse_id = #{warehouseId}
+        <choose>
+            <when test="locationId == null">
+                AND location_id IS NULL
+            </when>
+            <otherwise>
+                AND location_id = #{locationId}
+            </otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
     <select id="findOccupiedByLocationForOtherProduct" resultType="com.warehouse.entity.Inventory">
         SELECT *
         FROM inventory
@@ -80,6 +94,40 @@
         ORDER BY CASE WHEN location_id IS NULL THEN 1 ELSE 0 END,
                  location_id ASC,
                  id ASC
+    </select>
+
+    <select id="findAvailableByProductExceptWarehouse" resultType="com.warehouse.entity.Inventory">
+        SELECT i.*
+        FROM inventory i
+                 LEFT JOIN warehouse w ON w.id = i.warehouse_id
+                 LEFT JOIN location l ON l.id = i.location_id
+        WHERE i.product_id = #{productId}
+          AND i.warehouse_id != #{excludedWarehouseId}
+          AND COALESCE (w.status
+            , 1) = 1
+          AND (i.location_id IS NULL
+           OR COALESCE (l.status
+            , 1) = 1)
+          AND COALESCE (i.stock_num
+            , 0) - COALESCE (i.locked_num
+            , 0)
+         &gt; 0
+        ORDER BY COALESCE (i.stock_num, 0) - COALESCE (i.locked_num, 0) DESC,
+            i.warehouse_id ASC,
+            CASE WHEN i.location_id IS NULL THEN 1 ELSE 0
+        END,
+                 i.location_id ASC,
+                 i.id ASC
+    </select>
+
+    <select id="sumAvailableByProduct" resultType="int">
+        SELECT COALESCE(SUM(GREATEST(COALESCE(i.stock_num, 0) - COALESCE(i.locked_num, 0), 0)), 0)
+        FROM inventory i
+                 LEFT JOIN warehouse w ON w.id = i.warehouse_id
+                 LEFT JOIN location l ON l.id = i.location_id
+        WHERE i.product_id = #{productId}
+          AND COALESCE(w.status, 1) = 1
+          AND (i.location_id IS NULL OR COALESCE(l.status, 1) = 1)
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
@@ -129,6 +177,43 @@
         SET stock_num   = stock_num + #{quantity},
             update_time = NOW()
         WHERE id = #{id}
+    </update>
+
+    <update id="increaseLockedById">
+        UPDATE inventory
+        SET locked_num  = COALESCE(locked_num, 0) + #{quantity},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND COALESCE(stock_num, 0) - COALESCE(locked_num, 0) &gt;= #{quantity}
+    </update>
+
+    <update id="reduceLockedById">
+        UPDATE inventory
+        SET locked_num  = COALESCE(locked_num, 0) - #{quantity},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND COALESCE(locked_num, 0) &gt;= #{quantity}
+    </update>
+
+    <update id="consumeLockedStockById">
+        UPDATE inventory
+        SET stock_num   = COALESCE(stock_num, 0) - #{quantity},
+            locked_num  = COALESCE(locked_num, 0) - #{quantity},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND COALESCE(stock_num, 0) &gt;= #{quantity}
+          AND COALESCE(locked_num, 0) &gt;= #{quantity}
+    </update>
+
+    <update id="reuseEmptyLocationInventory">
+        UPDATE inventory
+        SET product_id  = #{productId},
+            stock_num   = #{stockNum},
+            locked_num  = 0,
+            update_time = NOW()
+        WHERE id = #{id}
+          AND COALESCE(stock_num, 0) = 0
+          AND COALESCE(locked_num, 0) = 0
     </update>
 
     <update id="reduceStockById">

@@ -95,7 +95,19 @@
             AND po.status = #{status}
         </if>
         <if test="inStatus != null and inStatus != ''">
-            AND po.in_status = #{inStatus}
+            <choose>
+                <when test="inStatus == 'IN_APPLIED'">
+                    AND po.apply_in_status = 'APPLIED'
+                    AND po.in_status = 'NOT_IN'
+                </when>
+                <when test="inStatus == 'NOT_IN'">
+                    AND po.in_status = 'NOT_IN'
+                    AND COALESCE(po.apply_in_status, 'NOT_APPLY') != 'APPLIED'
+                </when>
+                <otherwise>
+                    AND po.in_status = #{inStatus}
+                </otherwise>
+            </choose>
         </if>
         <if test="supplierId != null">
             AND po.supplier_id = #{supplierId}

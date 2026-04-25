@@ -8,6 +8,12 @@ import java.util.List;
 public interface InventoryTransferMapper {
     List<InventoryTransfer> selectAll();
 
+    List<InventoryTransfer> selectByCondition(@Param("search") String search,
+                                              @Param("status") String status,
+                                              @Param("warehouseId") Long warehouseId,
+                                              @Param("startDate") String startDate,
+                                              @Param("endDate") String endDate);
+
     InventoryTransfer selectById(Long id);
 
     int insert(InventoryTransfer inventoryTransfer);

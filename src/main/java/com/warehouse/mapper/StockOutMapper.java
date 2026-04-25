@@ -12,6 +12,14 @@ public interface StockOutMapper {
 
     List<StockOut> findAll();
 
+    List<StockOut> findByCondition(@Param("search") String search,
+                                   @Param("status") String status,
+                                   @Param("sourceType") String sourceType,
+                                   @Param("warehouseId") Long warehouseId,
+                                   @Param("customerId") Long customerId,
+                                   @Param("startDate") String startDate,
+                                   @Param("endDate") String endDate);
+
     StockOut findById(@Param("id") Long id);
 
     int countBySource(@Param("sourceType") String sourceType, @Param("sourceId") Long sourceId);

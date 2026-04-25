@@ -8,6 +8,14 @@ import java.util.List;
 public interface SalesOrderMapper {
     List<SalesOrder> selectAll();
 
+    List<SalesOrder> selectByCondition(@Param("search") String search,
+                                       @Param("status") String status,
+                                       @Param("outStatus") String outStatus,
+                                       @Param("customerId") Long customerId,
+                                       @Param("warehouseId") Long warehouseId,
+                                       @Param("startDate") String startDate,
+                                       @Param("endDate") String endDate);
+
     SalesOrder selectById(Long id);
 
     int insert(SalesOrder salesOrder);

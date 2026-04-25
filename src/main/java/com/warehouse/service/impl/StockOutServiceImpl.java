@@ -17,7 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class StockOutServiceImpl implements StockOutService {
@@ -100,17 +102,10 @@ public class StockOutServiceImpl implements StockOutService {
                 validateSalesItem(salesOrder, itemDTO);
             }
 
-            StockOutItem item = new StockOutItem();
-            item.setStockOutId(stockOut.getId());
-            item.setSourceItemId(itemDTO.getSourceItemId());
-            item.setProductId(itemDTO.getProductId());
-            item.setProductName(product.getProductName());
-            item.setSkuCode(product.getSkuCode());
-            item.setSpec(product.getSpec());
-            item.setUnit(product.getUnit());
-            item.setQuantity(itemDTO.getQuantity());
-            item.setLocationId(itemDTO.getLocationId());
-            stockOutItemMapper.insert(item);
+            List<StockOutItem> lockedItems = lockStockOutItems(stockOut, itemDTO, product);
+            for (StockOutItem item : lockedItems) {
+                stockOutItemMapper.insert(item);
+            }
         }
 
         if (salesOrder != null) {
@@ -123,8 +118,33 @@ public class StockOutServiceImpl implements StockOutService {
     }
 
     @Override
-    public List<StockOutVO> getStockOutList() {
-        List<StockOut> stockOuts = stockOutMapper.findAll();
+    public List<StockOutVO> getStockOutList(String search,
+                                            String status,
+                                            String sourceType,
+                                            Long warehouseId,
+                                            Long customerId,
+                                            String startDate,
+                                            String endDate) {
+        List<StockOut> stockOuts;
+        if (isBlank(search)
+                && isBlank(status)
+                && isBlank(sourceType)
+                && warehouseId == null
+                && customerId == null
+                && isBlank(startDate)
+                && isBlank(endDate)) {
+            stockOuts = stockOutMapper.findAll();
+        } else {
+            stockOuts = stockOutMapper.findByCondition(
+                    trimToNull(search),
+                    trimToNull(status),
+                    trimToNull(sourceType),
+                    warehouseId,
+                    customerId,
+                    trimToNull(startDate),
+                    trimToNull(endDate)
+            );
+        }
         List<StockOutVO> result = new ArrayList<>();
         for (StockOut stockOut : stockOuts) {
             result.add(convertToVO(stockOut));
@@ -166,19 +186,20 @@ public class StockOutServiceImpl implements StockOutService {
         }
         stockOutMapper.updateApproved(id, "DONE", userId);
         publishStockOutConfirmed(stockOut);
+        publishLowStockWarnings(items);
     }
 
     private void publishStockOutConfirmed(StockOut stockOut) {
         NotificationMessage message = new NotificationMessage();
         message.setType("STOCK_OUT_CONFIRMED");
-        message.setTitle("出库已完成");
-        message.setContent("出库单 " + stockOut.getOutNo() + " 已确认出库，数量 " + defaultZero(stockOut.getTotalNum()));
+        message.setTitle("有商品出库");
+        message.setContent("出库单 " + stockOut.getOutNo() + " 已确认出库，出库数量 " + defaultZero(stockOut.getTotalNum()));
         message.setBusinessType("STOCK_OUT");
         message.setBusinessId(stockOut.getId());
         message.setBusinessNo(stockOut.getOutNo());
         message.setWarehouseId(stockOut.getWarehouseId());
         message.setRoute("/stockOutApproval");
-        message.setRoles(List.of("Administrator", "Warehouse Staff", "Sales Staff"));
+        message.setRoles(List.of("Administrator", "Purchasing Staff", "Sales Staff"));
         // 出库扣减和销售单状态刷新完成后再通知。
         notificationPublisher.publishAfterCommit(message);
     }
@@ -194,19 +215,50 @@ public class StockOutServiceImpl implements StockOutService {
         message.setBusinessNo(stockOut.getOutNo());
         message.setWarehouseId(stockOut.getWarehouseId());
         message.setRoute("/stockOutApproval");
-        message.setRoles(List.of("Administrator", "Warehouse Staff", "Sales Staff"));
+        message.setRoles(List.of("Warehouse Staff"));
         // 发起出库申请后通知仓库专员处理；发布器会在事务提交后按角色拆分到 RabbitMQ 队列。
         notificationPublisher.publishAfterCommit(message);
     }
 
+    private void publishLowStockWarnings(List<StockOutItem> items) {
+        Set<Long> checkedProductIds = new HashSet<>();
+        for (StockOutItem item : items) {
+            if (!checkedProductIds.add(item.getProductId())) {
+                continue;
+            }
+            Product product = productMapper.findById(item.getProductId());
+            if (product == null || product.getSafeStock() == null || product.getSafeStock() <= 0) {
+                continue;
+            }
+            int availableTotal = inventoryMapper.findAll(item.getProductId(), null).stream()
+                    .mapToInt(inventory -> defaultZero(inventory.getStockNum()) - defaultZero(inventory.getLockedNum()))
+                    .sum();
+            if (availableTotal >= product.getSafeStock()) {
+                continue;
+            }
+
+            NotificationMessage message = new NotificationMessage();
+            message.setType("LOW_STOCK");
+            message.setTitle("库存不足补货提醒");
+            message.setContent("商品 " + product.getSkuCode() + " / " + product.getProductName()
+                    + " 当前可用库存 " + availableTotal + "，低于安全库存 " + product.getSafeStock() + "，请及时补货");
+            message.setLevel("warning");
+            message.setBusinessType("INVENTORY");
+            message.setBusinessId(product.getId());
+            message.setBusinessNo(product.getSkuCode());
+            message.setRoute("/purchase");
+            message.setRoles(List.of("Purchasing Staff"));
+            notificationPublisher.publishAfterCommit(message);
+        }
+    }
+
     private void applyStockOut(StockOut stockOut, StockOutItem item, Long userId) {
-        if (item.getLocationId() == null) {
+        Inventory inventory = inventoryMapper.findByProductWarehouseLocation(
+                item.getProductId(), stockOut.getWarehouseId(), item.getLocationId());
+        if (inventory == null && item.getLocationId() == null) {
             applyStockOutAutoAllocate(stockOut, item, userId);
             return;
         }
-
-        Inventory inventory = inventoryMapper.findByProductWarehouseLocation(
-                item.getProductId(), stockOut.getWarehouseId(), item.getLocationId());
         if (inventory == null) {
             throw new BusinessException("指定库位库存不存在：商品ID=" + item.getProductId()
                     + "，仓库ID=" + stockOut.getWarehouseId()
@@ -214,18 +266,91 @@ public class StockOutServiceImpl implements StockOutService {
         }
         int beforeStock = inventory.getStockNum() == null ? 0 : inventory.getStockNum();
         int lockedNum = inventory.getLockedNum() == null ? 0 : inventory.getLockedNum();
-        if (beforeStock - lockedNum < item.getQuantity()) {
-            throw new BusinessException("指定库位可用库存不足：商品ID=" + item.getProductId()
-                    + "，库位ID=" + item.getLocationId()
-                    + "，可用=" + (beforeStock - lockedNum)
-                    + "，需要=" + item.getQuantity());
-        }
-        int updated = inventoryMapper.reduceStockById(inventory.getId(), item.getQuantity());
-        if (updated == 0) {
-            throw new BusinessException("指定库位可用库存不足，请刷新后重试");
+        int updated;
+        if (lockedNum >= item.getQuantity()) {
+            updated = inventoryMapper.consumeLockedStockById(inventory.getId(), item.getQuantity());
+            if (updated == 0) {
+                throw new BusinessException("指定库位锁定库存已变化，请刷新后重试");
+            }
+        } else {
+            if (beforeStock - lockedNum < item.getQuantity()) {
+                throw new BusinessException("指定库位可用库存不足：商品ID=" + item.getProductId()
+                        + "，库位ID=" + item.getLocationId()
+                        + "，可用=" + (beforeStock - lockedNum)
+                        + "，需要=" + item.getQuantity());
+            }
+            updated = inventoryMapper.reduceStockById(inventory.getId(), item.getQuantity());
+            if (updated == 0) {
+                throw new BusinessException("指定库位可用库存不足，请刷新后重试");
+            }
         }
         writeStockOutFlow(stockOut, item, inventory.getLocationId(), -item.getQuantity(),
                 beforeStock, beforeStock - item.getQuantity(), userId);
+    }
+
+    private List<StockOutItem> lockStockOutItems(StockOut stockOut, StockOutItemDTO itemDTO, Product product) {
+        if (itemDTO.getLocationId() != null) {
+            Inventory inventory = inventoryMapper.findByProductWarehouseLocation(
+                    itemDTO.getProductId(), stockOut.getWarehouseId(), itemDTO.getLocationId());
+            if (inventory == null) {
+                throw new BusinessException("指定库位库存不存在：商品ID=" + itemDTO.getProductId()
+                        + "，库位ID=" + itemDTO.getLocationId());
+            }
+            lockInventory(inventory, itemDTO.getQuantity(), "指定库位可用库存不足，无法申请出库");
+            return List.of(buildStockOutItem(stockOut, itemDTO, product, itemDTO.getQuantity(), itemDTO.getLocationId()));
+        }
+
+        int remaining = itemDTO.getQuantity();
+        int availableTotal = 0;
+        List<StockOutItem> result = new ArrayList<>();
+        List<Inventory> inventories = inventoryMapper.findAvailableByProductWarehouse(
+                itemDTO.getProductId(), stockOut.getWarehouseId());
+        for (Inventory inventory : inventories) {
+            int beforeStock = inventory.getStockNum() == null ? 0 : inventory.getStockNum();
+            int lockedNum = inventory.getLockedNum() == null ? 0 : inventory.getLockedNum();
+            int available = beforeStock - lockedNum;
+            if (available <= 0) {
+                continue;
+            }
+            availableTotal += available;
+            int lockQty = Math.min(remaining, available);
+            lockInventory(inventory, lockQty, "仓库可用库存已变化，无法申请出库");
+            result.add(buildStockOutItem(stockOut, itemDTO, product, lockQty, inventory.getLocationId()));
+            remaining -= lockQty;
+            if (remaining == 0) {
+                return result;
+            }
+        }
+
+        throw new BusinessException("仓库可用库存不足，无法申请出库：商品ID=" + itemDTO.getProductId()
+                + "，仓库ID=" + stockOut.getWarehouseId()
+                + "，可用=" + availableTotal
+                + "，需要=" + itemDTO.getQuantity());
+    }
+
+    private StockOutItem buildStockOutItem(StockOut stockOut,
+                                           StockOutItemDTO itemDTO,
+                                           Product product,
+                                           Integer quantity,
+                                           Long locationId) {
+        StockOutItem item = new StockOutItem();
+        item.setStockOutId(stockOut.getId());
+        item.setSourceItemId(itemDTO.getSourceItemId());
+        item.setProductId(itemDTO.getProductId());
+        item.setProductName(product.getProductName());
+        item.setSkuCode(product.getSkuCode());
+        item.setSpec(product.getSpec());
+        item.setUnit(product.getUnit());
+        item.setQuantity(quantity);
+        item.setLocationId(locationId);
+        return item;
+    }
+
+    private void lockInventory(Inventory inventory, Integer quantity, String message) {
+        int updated = inventoryMapper.increaseLockedById(inventory.getId(), quantity);
+        if (updated == 0) {
+            throw new BusinessException(message);
+        }
     }
 
     private void applyStockOutAutoAllocate(StockOut stockOut, StockOutItem item, Long userId) {
@@ -369,6 +494,14 @@ public class StockOutServiceImpl implements StockOutService {
 
     private String generateOutNo() {
         return "OUT" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+    }
+
+    private String trimToNull(String value) {
+        return isBlank(value) ? null : value.trim();
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 
     private int defaultZero(Integer value) {

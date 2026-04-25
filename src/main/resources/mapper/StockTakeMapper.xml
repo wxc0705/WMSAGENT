@@ -13,6 +13,35 @@
         ORDER BY create_time DESC
     </select>
 
+    <select id="findByCondition" resultType="com.warehouse.entity.StockTake">
+        SELECT st.*
+        FROM stock_take st
+        LEFT JOIN warehouse w ON w.id = st.warehouse_id
+        LEFT JOIN user u ON u.id = st.create_user
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                st.take_no LIKE CONCAT('%', #{search}, '%')
+                OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR u.real_name LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND st.status = #{status}
+            </if>
+            <if test="warehouseId != null">
+                AND st.warehouse_id = #{warehouseId}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(st.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(st.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY st.create_time DESC, st.id DESC
+    </select>
+
     <select id="findById" resultType="com.warehouse.entity.StockTake">
         SELECT *
         FROM stock_take

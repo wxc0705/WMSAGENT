@@ -41,6 +41,9 @@ public class StockTakeServiceImpl implements StockTakeService {
     @Autowired
     private LocationMapper locationMapper;
 
+    @Autowired
+    private UserMapper userMapper;
+
     @Override
     @Transactional
     public void createStockTake(StockTakeDTO stockTakeDTO, Long userId) {
@@ -119,8 +122,27 @@ public class StockTakeServiceImpl implements StockTakeService {
     }
 
     @Override
-    public List<StockTakeVO> getStockTakeList() {
-        List<StockTake> stockTakes = stockTakeMapper.findAll();
+    public List<StockTakeVO> getStockTakeList(String search,
+                                              String status,
+                                              Long warehouseId,
+                                              String startDate,
+                                              String endDate) {
+        List<StockTake> stockTakes;
+        if (isBlank(search)
+                && isBlank(status)
+                && warehouseId == null
+                && isBlank(startDate)
+                && isBlank(endDate)) {
+            stockTakes = stockTakeMapper.findAll();
+        } else {
+            stockTakes = stockTakeMapper.findByCondition(
+                    trimToNull(search),
+                    trimToNull(status),
+                    warehouseId,
+                    trimToNull(startDate),
+                    trimToNull(endDate)
+            );
+        }
         List<StockTakeVO> result = new ArrayList<>();
         for (StockTake stockTake : stockTakes) {
             result.add(convertToVO(stockTake));
@@ -171,6 +193,10 @@ public class StockTakeServiceImpl implements StockTakeService {
         vo.setWarehouseId(stockTake.getWarehouseId());
         vo.setStatus(stockTake.getStatus());
         vo.setCreateTime(stockTake.getCreateTime());
+        User user = userMapper.findById(stockTake.getCreateUser());
+        if (user != null) {
+            vo.setCreateUserName(user.getRealName());
+        }
 
         Warehouse warehouse = warehouseMapper.findById(stockTake.getWarehouseId());
         if (warehouse != null) {
@@ -179,6 +205,11 @@ public class StockTakeServiceImpl implements StockTakeService {
 
         List<StockTakeItem> items = stockTakeItemMapper.findByStockTakeId(stockTake.getId());
         List<StockTakeItemVO> itemVOs = new ArrayList<>();
+        int totalSystemStock = 0;
+        int totalRealStock = 0;
+        int diffCount = 0;
+        int profitNum = 0;
+        int lossNum = 0;
         for (StockTakeItem item : items) {
             StockTakeItemVO itemVO = new StockTakeItemVO();
             itemVO.setId(item.getId());
@@ -200,8 +231,37 @@ public class StockTakeServiceImpl implements StockTakeService {
                 }
             }
             itemVOs.add(itemVO);
+
+            int systemStock = item.getSystemStock() == null ? 0 : item.getSystemStock();
+            int realStock = item.getRealStock() == null ? 0 : item.getRealStock();
+            int diffNum = item.getDiffNum() == null ? realStock - systemStock : item.getDiffNum();
+            totalSystemStock += systemStock;
+            totalRealStock += realStock;
+            if (diffNum != 0) {
+                diffCount++;
+            }
+            if (diffNum > 0) {
+                profitNum += diffNum;
+            }
+            if (diffNum < 0) {
+                lossNum += Math.abs(diffNum);
+            }
         }
+        vo.setItemCount(itemVOs.size());
+        vo.setTotalSystemStock(totalSystemStock);
+        vo.setTotalRealStock(totalRealStock);
+        vo.setDiffCount(diffCount);
+        vo.setProfitNum(profitNum);
+        vo.setLossNum(lossNum);
         vo.setItems(itemVOs);
         return vo;
+    }
+
+    private String trimToNull(String value) {
+        return isBlank(value) ? null : value.trim();
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 }

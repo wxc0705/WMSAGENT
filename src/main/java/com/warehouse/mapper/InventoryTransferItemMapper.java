@@ -13,4 +13,6 @@ public interface InventoryTransferItemMapper {
     int update(InventoryTransferItem inventoryTransferItem);
 
     int delete(@Param("id") Long id);
+
+    int deleteByTransferId(@Param("transferId") Long transferId);
 }

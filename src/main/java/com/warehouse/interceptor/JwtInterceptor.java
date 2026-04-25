@@ -174,6 +174,9 @@ public class JwtInterceptor implements HandlerInterceptor {
         if (path.contains("/api/warehouse") || path.contains("/api/location")) {
             return new PermissionNeed(path.contains("/api/warehouse") ? "warehouse" : "location", crudAction(path, method));
         }
+        if (path.contains("/api/inventory/transfer/request-sales")) {
+            return new PermissionNeed("stockOutApproval", "add");
+        }
         if (path.contains("/api/inventory/transfer")) {
             return new PermissionNeed("inventoryTransfer", crudAction(path, method));
         }

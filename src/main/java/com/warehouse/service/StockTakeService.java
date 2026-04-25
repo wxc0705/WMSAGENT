@@ -13,5 +13,9 @@ public interface StockTakeService {
 
     void finishStockTake(Long id, Long userId);
 
-    List<StockTakeVO> getStockTakeList();
+    List<StockTakeVO> getStockTakeList(String search,
+                                       String status,
+                                       Long warehouseId,
+                                       String startDate,
+                                       String endDate);
 }

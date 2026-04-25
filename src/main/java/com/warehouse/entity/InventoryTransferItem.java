@@ -14,7 +14,10 @@ public class InventoryTransferItem {
     private Integer quantity;
     private Long fromWarehouseId;
     private Long fromLocationId;
+    private String fromLocationCode;
+    private String actualFromLocationCodes;
     private Long toWarehouseId;
     private Long toLocationId;
+    private String toLocationCode;
 
 }

@@ -17,4 +17,12 @@ public class InventoryTransfer {
     private Date approveTime;
     private Date createTime;
     private Date updateTime;
+
+    private String createUserName;
+    private String approveUserName;
+    private Integer itemCount;
+    private Integer transferQuantity;
+    private String fromWarehouseNames;
+    private String toWarehouseNames;
+    private String productNames;
 }

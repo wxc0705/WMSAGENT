@@ -13,17 +13,90 @@
         <result column="approve_time" property="approveTime"/>
         <result column="create_time" property="createTime"/>
         <result column="update_time" property="updateTime"/>
+        <result column="create_user_name" property="createUserName"/>
+        <result column="approve_user_name" property="approveUserName"/>
+        <result column="item_count" property="itemCount"/>
+        <result column="transfer_quantity" property="transferQuantity"/>
+        <result column="from_warehouse_names" property="fromWarehouseNames"/>
+        <result column="to_warehouse_names" property="toWarehouseNames"/>
+        <result column="product_names" property="productNames"/>
     </resultMap>
 
+    <sql id="inventoryTransferBusinessSelect">
+        SELECT tr.id,
+               tr.transfer_no,
+               tr.transfer_date,
+               tr.status,
+               tr.total_num,
+               tr.remark,
+               tr.create_user,
+               tr.approve_user,
+               tr.approve_time,
+               tr.create_time,
+               tr.update_time,
+               cu.real_name                        AS create_user_name,
+               au.real_name                        AS approve_user_name,
+               COALESCE(item.item_count, 0)        AS item_count,
+               COALESCE(item.transfer_quantity, 0) AS transfer_quantity,
+               item.from_warehouse_names,
+               item.to_warehouse_names,
+               item.product_names
+        FROM inventory_transfer tr
+                 LEFT JOIN user cu ON cu.id = tr.create_user
+                 LEFT JOIN user au ON au.id = tr.approve_user
+                 LEFT JOIN (SELECT ti.transfer_id,
+                                   COUNT(*)                                 AS item_count,
+                                   SUM(COALESCE(ti.quantity, 0))            AS transfer_quantity,
+                                   GROUP_CONCAT(DISTINCT fw.warehouse_name) AS from_warehouse_names,
+                                   GROUP_CONCAT(DISTINCT tw.warehouse_name) AS to_warehouse_names,
+                                   GROUP_CONCAT(DISTINCT ti.product_name)   AS product_names
+                            FROM inventory_transfer_item ti
+                                     LEFT JOIN warehouse fw ON fw.id = ti.from_warehouse_id
+                                     LEFT JOIN warehouse tw ON tw.id = ti.to_warehouse_id
+                            GROUP BY ti.transfer_id) item ON item.transfer_id = tr.id
+    </sql>
+
     <select id="selectAll" resultMap="inventoryTransferMap">
-        SELECT *
-        FROM inventory_transfer
+        <include refid="inventoryTransferBusinessSelect"/>
+        ORDER BY tr.create_time DESC, tr.id DESC
+    </select>
+
+    <select id="selectByCondition" resultMap="inventoryTransferMap">
+        <include refid="inventoryTransferBusinessSelect"/>
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                tr.transfer_no LIKE CONCAT('%', #{search}, '%')
+                OR tr.remark LIKE CONCAT('%', #{search}, '%')
+                OR item.product_names LIKE CONCAT('%', #{search}, '%')
+                OR item.from_warehouse_names LIKE CONCAT('%', #{search}, '%')
+                OR item.to_warehouse_names LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND tr.status = #{status}
+            </if>
+            <if test="warehouseId != null">
+                AND EXISTS (
+                SELECT 1
+                FROM inventory_transfer_item ti2
+                WHERE ti2.transfer_id = tr.id
+                AND (ti2.from_warehouse_id = #{warehouseId} OR ti2.to_warehouse_id = #{warehouseId})
+                )
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(tr.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(tr.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY tr.create_time DESC, tr.id DESC
     </select>
 
     <select id="selectById" parameterType="java.lang.Long" resultMap="inventoryTransferMap">
-        SELECT *
-        FROM inventory_transfer
-        WHERE id = #{id}
+        <include refid="inventoryTransferBusinessSelect"/>
+        WHERE tr.id = #{id}
     </select>
 
     <insert id="insert" parameterType="com.warehouse.entity.InventoryTransfer" useGeneratedKeys="true" keyProperty="id">

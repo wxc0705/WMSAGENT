@@ -2,12 +2,12 @@ package com.warehouse.notification;
 
 import lombok.Data;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 @Data
 public class NotificationMessage {
-    // 业务通知消息体：RabbitMQ 队列和 WebSocket 前端共用同一个结构。
     private String id = UUID.randomUUID().toString();
     private String type;
     private String title;
@@ -18,6 +18,12 @@ public class NotificationMessage {
     private String businessNo;
     private Long warehouseId;
     private String route;
+    private String routingKey;
     private List<String> roles = List.of();
-    private String createdAt = java.time.LocalDateTime.now().toString();
+    private String createdAt = LocalDateTime.now().toString();
+
+    public String idempotentKey() {
+        String role = roles == null || roles.isEmpty() ? "ALL" : roles.get(0);
+        return id + ":" + role;
+    }
 }

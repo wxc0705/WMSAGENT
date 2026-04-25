@@ -13,6 +13,9 @@
         <result column="apply_out_status" property="applyOutStatus"/>
         <result column="apply_out_time" property="applyOutTime"/>
         <result column="apply_out_user" property="applyOutUser"/>
+        <result column="transfer_apply_status" property="transferApplyStatus"/>
+        <result column="transfer_id" property="transferId"/>
+        <result column="transfer_no" property="transferNo"/>
         <result column="remark" property="remark"/>
         <result column="create_user" property="createUser"/>
         <result column="audit_user" property="auditUser"/>
@@ -22,19 +25,180 @@
         <result column="update_user" property="updateUser"/>
         <result column="update_time" property="updateTime"/>
         <result column="is_deleted" property="isDeleted"/>
+        <result column="customer_name" property="customerName"/>
+        <result column="warehouse_name" property="warehouseName"/>
+        <result column="create_user_name" property="createUserName"/>
+        <result column="audit_user_name" property="auditUserName"/>
+        <result column="item_count" property="itemCount"/>
+        <result column="total_quantity" property="totalQuantity"/>
+        <result column="shipped_quantity" property="shippedQuantity"/>
     </resultMap>
 
+    <sql id="salesOrderBusinessSelect">
+        SELECT so.id,
+               so.order_no,
+               so.customer_id,
+               so.warehouse_id,
+               so.order_date,
+               so.total_amount,
+               so.status,
+               so.out_status,
+               so.apply_out_status,
+               so.apply_out_time,
+               so.apply_out_user,
+               CASE
+                   WHEN EXISTS (SELECT 1
+                                FROM inventory_transfer tr
+                                WHERE tr.status IN ('PENDING', 'APPROVED', 'PROCESSING')
+                                  AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')) THEN 'APPLIED'
+                   WHEN EXISTS (SELECT 1
+                                FROM inventory_transfer tr
+                                WHERE tr.status = 'DONE'
+                                  AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')) THEN 'DONE'
+                   ELSE 'NOT_APPLY'
+                   END                            AS transfer_apply_status,
+               COALESCE(
+                       (SELECT tr.id
+                        FROM inventory_transfer tr
+                        WHERE tr.status IN ('PENDING', 'APPROVED', 'PROCESSING')
+                          AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')
+                        ORDER BY tr.create_time DESC, tr.id DESC
+                       LIMIT 1),
+                   (SELECT tr.id
+                    FROM inventory_transfer tr
+                    WHERE tr.status = 'DONE'
+                      AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')
+                    ORDER BY tr.create_time DESC, tr.id DESC
+                    LIMIT 1)
+               )    AS transfer_id,
+               COALESCE(
+                       (SELECT tr.transfer_no
+                        FROM inventory_transfer tr
+                        WHERE tr.status IN ('PENDING', 'APPROVED', 'PROCESSING')
+                          AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')
+                        ORDER BY tr.create_time DESC, tr.id DESC
+                       LIMIT 1),
+                   (SELECT tr.transfer_no
+                    FROM inventory_transfer tr
+                    WHERE tr.status = 'DONE'
+                      AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')
+                    ORDER BY tr.create_time DESC, tr.id DESC
+                    LIMIT 1)
+               )    AS transfer_no,
+               so.remark,
+               so.create_user,
+               so.audit_user,
+               so.audit_time,
+               so.audit_remark,
+               so.create_time,
+               so.update_user,
+               so.update_time,
+               so.is_deleted,
+               c.customer_name,
+               w.warehouse_name,
+               cu.real_name                       AS create_user_name,
+               au.real_name                       AS audit_user_name,
+               COALESCE(item.item_count, 0)       AS item_count,
+               COALESCE(item.total_quantity, 0)   AS total_quantity,
+               COALESCE(item.shipped_quantity, 0) AS shipped_quantity
+        FROM sales_order so
+                 LEFT JOIN customer c ON c.id = so.customer_id
+                 LEFT JOIN warehouse w ON w.id = so.warehouse_id
+                 LEFT JOIN user cu ON cu.id = so.create_user
+                 LEFT JOIN user au ON au.id = so.audit_user
+                 LEFT JOIN (SELECT order_id,
+                                   COUNT(*)                      AS item_count,
+                                   SUM(COALESCE(quantity, 0))    AS total_quantity,
+                                   SUM(COALESCE(shipped_qty, 0)) AS shipped_quantity
+                            FROM sales_order_item
+                            WHERE is_deleted = 0
+                            GROUP BY order_id) item ON item.order_id = so.id
+        WHERE so.is_deleted = 0
+    </sql>
+
     <select id="selectAll" resultMap="salesOrderMap">
-        SELECT *
-        FROM sales_order
-        WHERE is_deleted = 0
+        <include refid="salesOrderBusinessSelect"/>
+        ORDER BY so.create_time DESC, so.id DESC
+    </select>
+
+    <select id="selectByCondition" resultMap="salesOrderMap">
+        <include refid="salesOrderBusinessSelect"/>
+        <if test="search != null and search != ''">
+            AND (
+            so.order_no LIKE CONCAT('%', #{search}, '%')
+            OR c.customer_name LIKE CONCAT('%', #{search}, '%')
+            OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+            OR so.remark LIKE CONCAT('%', #{search}, '%')
+            )
+        </if>
+        <if test="status != null and status != ''">
+            AND so.status = #{status}
+        </if>
+        <if test="outStatus != null and outStatus != ''">
+            <choose>
+                <when test="outStatus == 'OUT_APPLIED'">
+                    AND so.apply_out_status = 'APPLIED'
+                    AND so.out_status = 'NOT_OUT'
+                </when>
+                <when test="outStatus == 'TRANSFER_APPLIED'">
+                    AND EXISTS (
+                    SELECT 1
+                    FROM inventory_transfer tr
+                    WHERE tr.status IN ('PENDING', 'APPROVED', 'PROCESSING')
+                    AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')
+                    )
+                    AND so.out_status = 'NOT_OUT'
+                    AND COALESCE(so.apply_out_status, 'NOT_APPLY') != 'APPLIED'
+                </when>
+                <when test="outStatus == 'TRANSFER_DONE'">
+                    AND EXISTS (
+                    SELECT 1
+                    FROM inventory_transfer tr
+                    WHERE tr.status = 'DONE'
+                    AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')
+                    )
+                    AND NOT EXISTS (
+                    SELECT 1
+                    FROM inventory_transfer tr
+                    WHERE tr.status IN ('PENDING', 'APPROVED', 'PROCESSING')
+                    AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')
+                    )
+                    AND so.out_status = 'NOT_OUT'
+                    AND COALESCE(so.apply_out_status, 'NOT_APPLY') != 'APPLIED'
+                </when>
+                <when test="outStatus == 'NOT_OUT'">
+                    AND so.out_status = 'NOT_OUT'
+                    AND COALESCE(so.apply_out_status, 'NOT_APPLY') != 'APPLIED'
+                    AND NOT EXISTS (
+                    SELECT 1
+                    FROM inventory_transfer tr
+                    WHERE tr.status IN ('PENDING', 'APPROVED', 'PROCESSING', 'DONE')
+                    AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')
+                    )
+                </when>
+                <otherwise>
+                    AND so.out_status = #{outStatus}
+                </otherwise>
+            </choose>
+        </if>
+        <if test="customerId != null">
+            AND so.customer_id = #{customerId}
+        </if>
+        <if test="warehouseId != null">
+            AND so.warehouse_id = #{warehouseId}
+        </if>
+        <if test="startDate != null and startDate != ''">
+            AND DATE(so.create_time) &gt;= #{startDate}
+        </if>
+        <if test="endDate != null and endDate != ''">
+            AND DATE(so.create_time) &lt;= #{endDate}
+        </if>
+        ORDER BY so.create_time DESC, so.id DESC
     </select>
 
     <select id="selectById" parameterType="java.lang.Long" resultMap="salesOrderMap">
-        SELECT *
-        FROM sales_order
-        WHERE id = #{id}
-          AND is_deleted = 0
+        <include refid="salesOrderBusinessSelect"/>
+        AND so.id = #{id}
     </select>
 
     <insert id="insert" parameterType="com.warehouse.entity.SalesOrder" useGeneratedKeys="true" keyProperty="id">
@@ -92,7 +256,7 @@
             update_time      = NOW()
         WHERE id = #{id}
           AND is_deleted = 0
-          AND apply_out_status = 'NOT_APPLY'
+          AND apply_out_status IN ('NOT_APPLY', 'NOT_APPLIED')
     </update>
 
     <delete id="delete" parameterType="java.lang.Long">

@@ -13,5 +13,12 @@ public class StockTakeVO {
     private String warehouseName;
     private String status;
     private LocalDateTime createTime;
+    private String createUserName;
+    private Integer itemCount;
+    private Integer totalSystemStock;
+    private Integer totalRealStock;
+    private Integer diffCount;
+    private Integer profitNum;
+    private Integer lossNum;
     private List<StockTakeItemVO> items;
 }

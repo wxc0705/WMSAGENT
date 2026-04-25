@@ -12,14 +12,35 @@
         <result column="quantity" property="quantity"/>
         <result column="from_warehouse_id" property="fromWarehouseId"/>
         <result column="from_location_id" property="fromLocationId"/>
+        <result column="from_location_code" property="fromLocationCode"/>
+        <result column="actual_from_location_codes" property="actualFromLocationCodes"/>
         <result column="to_warehouse_id" property="toWarehouseId"/>
         <result column="to_location_id" property="toLocationId"/>
+        <result column="to_location_code" property="toLocationCode"/>
     </resultMap>
 
     <select id="selectByTransferId" parameterType="java.lang.Long" resultMap="inventoryTransferItemMap">
-        SELECT *
-        FROM inventory_transfer_item
-        WHERE transfer_id = #{transferId}
+        SELECT ti.*,
+               fl.location_code AS from_location_code,
+               tl.location_code AS to_location_code,
+               flow.actual_from_location_codes
+        FROM inventory_transfer_item ti
+                 LEFT JOIN location fl ON fl.id = ti.from_location_id
+                 LEFT JOIN location tl ON tl.id = ti.to_location_id
+                 LEFT JOIN (SELECT f.biz_item_id,
+                                   CASE
+                                       WHEN COUNT(*) = 1 THEN MAX(COALESCE(l.location_code, '无库位'))
+                                       ELSE GROUP_CONCAT(
+                                               CONCAT(COALESCE(l.location_code, '无库位'), ' x ', ABS(f.change_num)) ORDER BY f.id
+                                               SEPARATOR '，'
+                                            )
+                                       END AS actual_from_location_codes
+                            FROM inventory_flow f
+                                     LEFT JOIN location l ON l.id = f.location_id
+                            WHERE f.biz_type = 'TRANSFER_OUT'
+                            GROUP BY f.biz_item_id) flow ON flow.biz_item_id = ti.id
+        WHERE ti.transfer_id = #{transferId}
+        ORDER BY ti.id ASC
     </select>
 
     <insert id="insert" parameterType="com.warehouse.entity.InventoryTransferItem" useGeneratedKeys="true"
@@ -51,5 +72,11 @@
         DELETE
         FROM inventory_transfer_item
         WHERE id = #{id}
+    </delete>
+
+    <delete id="deleteByTransferId">
+        DELETE
+        FROM inventory_transfer_item
+        WHERE transfer_id = #{transferId}
     </delete>
 </mapper>

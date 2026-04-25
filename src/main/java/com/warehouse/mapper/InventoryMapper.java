@@ -20,12 +20,20 @@ public interface InventoryMapper {
                                              @Param("warehouseId") Long warehouseId,
                                              @Param("locationId") Long locationId);
 
+    Inventory findByWarehouseLocation(@Param("warehouseId") Long warehouseId,
+                                      @Param("locationId") Long locationId);
+
     Inventory findOccupiedByLocationForOtherProduct(@Param("warehouseId") Long warehouseId,
                                                     @Param("locationId") Long locationId,
                                                     @Param("productId") Long productId);
 
     List<Inventory> findAvailableByProductWarehouse(@Param("productId") Long productId,
                                                     @Param("warehouseId") Long warehouseId);
+
+    List<Inventory> findAvailableByProductExceptWarehouse(@Param("productId") Long productId,
+                                                          @Param("excludedWarehouseId") Long excludedWarehouseId);
+
+    int sumAvailableByProduct(@Param("productId") Long productId);
 
     int insert(Inventory inventory);
 
@@ -40,6 +48,16 @@ public interface InventoryMapper {
     int reduceStock(@Param("productId") Long productId, @Param("warehouseId") Long warehouseId, @Param("quantity") Integer quantity);
 
     int addStockById(@Param("id") Long id, @Param("quantity") Integer quantity);
+
+    int increaseLockedById(@Param("id") Long id, @Param("quantity") Integer quantity);
+
+    int reduceLockedById(@Param("id") Long id, @Param("quantity") Integer quantity);
+
+    int consumeLockedStockById(@Param("id") Long id, @Param("quantity") Integer quantity);
+
+    int reuseEmptyLocationInventory(@Param("id") Long id,
+                                    @Param("productId") Long productId,
+                                    @Param("stockNum") Integer stockNum);
 
     int reduceStockById(@Param("id") Long id, @Param("quantity") Integer quantity);
 

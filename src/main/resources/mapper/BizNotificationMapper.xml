@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.BizNotificationMapper">
+
+    <insert id="insertIgnore" parameterType="com.warehouse.entity.BizNotification">
+        INSERT
+        IGNORE INTO biz_notification
+        (message_key, biz_type, biz_id, biz_no, title, content, level, route, target_role, target_user_id, is_read,
+         create_time)
+        VALUES (
+        #{messageKey},
+        #{bizType},
+        #{bizId},
+        #{bizNo},
+        #{title},
+        #{content},
+        #{level},
+        #{route},
+        #{targetRole},
+        #{targetUserId},
+        0,
+        NOW
+        (
+        )
+        )
+    </insert>
+
+    <sql id="notificationVisibleToUser">
+        (
+            target_user_id = #{userId}
+            OR (
+            target_user_id IS NULL
+            AND (target_role = #{role} OR target_role IS NULL OR target_role = '')
+            ))
+    </sql>
+
+    <select id="selectUnread" resultType="com.warehouse.entity.BizNotification">
+        SELECT *
+        FROM biz_notification
+        WHERE COALESCE(is_read, 0) = 0
+        AND
+        <include refid="notificationVisibleToUser"/>
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectRecent" resultType="com.warehouse.entity.BizNotification">
+        SELECT *
+        FROM biz_notification
+        WHERE
+        <include refid="notificationVisibleToUser"/>
+        ORDER BY COALESCE(is_read, 0) ASC, create_time DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(*)
+        FROM biz_notification
+        WHERE COALESCE(is_read, 0) = 0
+        AND
+        <include refid="notificationVisibleToUser"/>
+    </select>
+
+    <update id="markRead">
+        UPDATE biz_notification
+        SET is_read = 1,
+        read_time = COALESCE(read_time, NOW())
+        WHERE id = #{id}
+        AND COALESCE(is_read, 0) = 0
+        AND
+        <include refid="notificationVisibleToUser"/>
+    </update>
+
+    <update id="markReadBatch">
+        UPDATE biz_notification
+        SET is_read = 1,
+        read_time = COALESCE(read_time, NOW())
+        WHERE COALESCE(is_read, 0) = 0
+        AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        AND
+        <include refid="notificationVisibleToUser"/>
+    </update>
+
+    <update id="markAllRead">
+        UPDATE biz_notification
+        SET is_read = 1,
+        read_time = COALESCE(read_time, NOW())
+        WHERE COALESCE(is_read, 0) = 0
+        AND
+        <include refid="notificationVisibleToUser"/>
+    </update>
+
+</mapper>

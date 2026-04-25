@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class PasswordUtil {
 
+    // 密码加密
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(10);
 
     // 生成测试用户密码
@@ -43,10 +44,12 @@ public class PasswordUtil {
         System.out.println("验证结果: " + util.matches(testPassword, encodedTest));
     }
 
+    // 加密密码
     public String encode(String rawPassword) {
         return encoder.encode(rawPassword);
     }
 
+    // 验证密码
     public boolean matches(String rawPassword, String encodedPassword) {
         if (encodedPassword == null || encodedPassword.isEmpty()) {
             return false;

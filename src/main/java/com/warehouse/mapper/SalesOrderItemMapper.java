@@ -17,4 +17,6 @@ public interface SalesOrderItemMapper {
     int increaseShippedQty(@Param("id") Long id, @Param("quantity") Integer quantity);
 
     int delete(@Param("id") Long id);
+
+    int deleteByOrderId(@Param("orderId") Long orderId);
 }

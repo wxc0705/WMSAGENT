@@ -5,6 +5,8 @@ import com.warehouse.entity.Product;
 import com.warehouse.entity.PurchaseOrder;
 import com.warehouse.entity.PurchaseOrderItem;
 import com.warehouse.mapper.*;
+import com.warehouse.notification.BusinessNotificationPublisher;
+import com.warehouse.notification.NotificationMessage;
 import com.warehouse.service.PurchaseOrderService;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     @Resource
     private WarehouseMapper warehouseMapper;
+
+    @Resource
+    private BusinessNotificationPublisher notificationPublisher;
 
     @Override
     public List<PurchaseOrder> list(String search,
@@ -99,6 +104,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             }
             purchaseOrderItemMapper.insert(item);
         }
+        publishPurchaseCreated(purchaseOrder);
     }
 
     @Override
@@ -151,6 +157,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BusinessException("审核状态只能是 APPROVED 或 REJECTED");
         }
         purchaseOrderMapper.audit(id, status, auditUser, auditRemark);
+        publishPurchaseAudited(order, status);
     }
 
     @Override
@@ -210,6 +217,39 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     private String generateOrderNo() {
         return "PO" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+    }
+
+    private void publishPurchaseCreated(PurchaseOrder order) {
+        NotificationMessage message = new NotificationMessage();
+        message.setType("PURCHASE_CREATED");
+        message.setTitle("\u91c7\u8d2d\u5355\u5f85\u5ba1\u6838");
+        message.setContent("\u91c7\u8d2d\u5355 " + order.getOrderNo() + " \u5df2\u63d0\u4ea4\uff0c\u5f85\u7ba1\u7406\u5458\u5ba1\u6838");
+        message.setLevel("warning");
+        message.setBusinessType("PURCHASE");
+        message.setBusinessId(order.getId());
+        message.setBusinessNo(order.getOrderNo());
+        message.setWarehouseId(order.getWarehouseId());
+        message.setRoute("/purchase");
+        message.setRoles(List.of("Administrator"));
+        notificationPublisher.publishAfterCommit(message);
+    }
+
+    private void publishPurchaseAudited(PurchaseOrder order, String status) {
+        NotificationMessage message = new NotificationMessage();
+        message.setType("APPROVED".equals(status) ? "PURCHASE_APPROVED" : "PURCHASE_REJECTED");
+        message.setTitle("APPROVED".equals(status) ? "\u91c7\u8d2d\u5355\u5df2\u5ba1\u6838\u901a\u8fc7" : "\u91c7\u8d2d\u5355\u5df2\u9a73\u56de");
+        message.setContent("\u91c7\u8d2d\u5355 " + order.getOrderNo()
+                + ("APPROVED".equals(status) ? " \u5df2\u901a\u8fc7\uff0c\u8bf7\u8ddf\u8fdb\u5165\u5e93\u5904\u7406" : " \u5df2\u9a73\u56de\uff0c\u8bf7\u4fee\u6539\u540e\u91cd\u65b0\u63d0\u4ea4"));
+        message.setLevel("APPROVED".equals(status) ? "success" : "error");
+        message.setBusinessType("PURCHASE");
+        message.setBusinessId(order.getId());
+        message.setBusinessNo(order.getOrderNo());
+        message.setWarehouseId(order.getWarehouseId());
+        message.setRoute("/purchase");
+        message.setRoles("APPROVED".equals(status)
+                ? List.of("Warehouse Staff", "Purchasing Staff")
+                : List.of("Purchasing Staff"));
+        notificationPublisher.publishAfterCommit(message);
     }
 
     private String trimToNull(String value) {

@@ -25,8 +25,14 @@ public class StockOutController {
     }
 
     @GetMapping("/list")
-    public Result<List<StockOutVO>> list() {
-        List<StockOutVO> stockOuts = stockOutService.getStockOutList();
+    public Result<List<StockOutVO>> list(@RequestParam(required = false) String search,
+                                         @RequestParam(required = false) String status,
+                                         @RequestParam(required = false) String sourceType,
+                                         @RequestParam(required = false) Long warehouseId,
+                                         @RequestParam(required = false) Long customerId,
+                                         @RequestParam(required = false) String startDate,
+                                         @RequestParam(required = false) String endDate) {
+        List<StockOutVO> stockOuts = stockOutService.getStockOutList(search, status, sourceType, warehouseId, customerId, startDate, endDate);
         return Result.success(stockOuts);
     }
 

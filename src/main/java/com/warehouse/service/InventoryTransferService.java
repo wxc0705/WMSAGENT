@@ -1,12 +1,17 @@
 package com.warehouse.service;
 
+import com.warehouse.dto.SalesTransferRequestDTO;
 import com.warehouse.entity.InventoryTransfer;
 import com.warehouse.entity.InventoryTransferItem;
 
 import java.util.List;
 
 public interface InventoryTransferService {
-    List<InventoryTransfer> list();
+    List<InventoryTransfer> list(String search,
+                                 String status,
+                                 Long warehouseId,
+                                 String startDate,
+                                 String endDate);
 
     InventoryTransfer getById(Long id);
 
@@ -14,7 +19,9 @@ public interface InventoryTransferService {
 
     void add(InventoryTransfer inventoryTransfer, List<InventoryTransferItem> items);
 
-    void update(InventoryTransfer inventoryTransfer);
+    void requestFromSalesOrder(SalesTransferRequestDTO request, Long userId);
+
+    void update(InventoryTransfer inventoryTransfer, List<InventoryTransferItem> items);
 
     void finish(Long id, Long userId);
 
