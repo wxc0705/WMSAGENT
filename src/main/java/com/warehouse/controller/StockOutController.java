@@ -5,7 +5,7 @@ import com.warehouse.dto.StockOutDTO;
 import com.warehouse.service.StockOutService;
 import com.warehouse.vo.StockOutVO;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -14,11 +14,14 @@ import java.util.List;
 @RequestMapping("/api/stockOut")
 public class StockOutController {
 
-    @Autowired
-    private StockOutService stockOutService;
+    private final StockOutService stockOutService;
+
+    public StockOutController(StockOutService stockOutService) {
+        this.stockOutService = stockOutService;
+    }
 
     @PostMapping("/create")
-    public Result<Void> create(@RequestBody StockOutDTO stockOutDTO, HttpServletRequest request) {
+    public Result<Void> create(@Valid @RequestBody StockOutDTO stockOutDTO, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("userId");
         stockOutService.createStockOut(stockOutDTO, userId);
         return Result.success();

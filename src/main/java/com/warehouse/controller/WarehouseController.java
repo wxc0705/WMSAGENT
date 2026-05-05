@@ -4,7 +4,7 @@ import com.warehouse.common.Result;
 import com.warehouse.entity.Location;
 import com.warehouse.entity.Warehouse;
 import com.warehouse.service.WarehouseService;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -13,8 +13,11 @@ import java.util.List;
 @RequestMapping("/api")
 public class WarehouseController {
 
-    @Autowired
-    private WarehouseService warehouseService;
+    private final WarehouseService warehouseService;
+
+    public WarehouseController(WarehouseService warehouseService) {
+        this.warehouseService = warehouseService;
+    }
 
     @GetMapping("/warehouse/list")
     public Result<List<Warehouse>> listWarehouses(@RequestParam(required = false) String search,
@@ -35,13 +38,13 @@ public class WarehouseController {
     }
 
     @PostMapping("/warehouse/add")
-    public Result<Void> addWarehouse(@RequestBody Warehouse warehouse) {
+    public Result<Void> addWarehouse(@Valid @RequestBody Warehouse warehouse) {
         warehouseService.addWarehouse(warehouse);
         return Result.success();
     }
 
     @PostMapping("/warehouse/update")
-    public Result<Void> updateWarehouse(@RequestBody Warehouse warehouse) {
+    public Result<Void> updateWarehouse(@Valid @RequestBody Warehouse warehouse) {
         warehouseService.updateWarehouse(warehouse);
         return Result.success();
     }
@@ -71,13 +74,13 @@ public class WarehouseController {
     }
 
     @PostMapping("/location/add")
-    public Result<Void> addLocation(@RequestBody Location location) {
+    public Result<Void> addLocation(@Valid @RequestBody Location location) {
         warehouseService.addLocation(location);
         return Result.success();
     }
 
     @PostMapping("/location/update")
-    public Result<Void> updateLocation(@RequestBody Location location) {
+    public Result<Void> updateLocation(@Valid @RequestBody Location location) {
         warehouseService.updateLocation(location);
         return Result.success();
     }

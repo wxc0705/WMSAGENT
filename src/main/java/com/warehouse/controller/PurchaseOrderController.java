@@ -4,8 +4,8 @@ import com.warehouse.common.Result;
 import com.warehouse.entity.PurchaseOrder;
 import com.warehouse.entity.PurchaseOrderItem;
 import com.warehouse.service.PurchaseOrderService;
-import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.Data;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,8 +15,11 @@ import java.util.List;
 @RequestMapping("/api/purchase")
 public class PurchaseOrderController {
 
-    @Resource
-    private PurchaseOrderService purchaseOrderService;
+    private final PurchaseOrderService purchaseOrderService;
+
+    public PurchaseOrderController(PurchaseOrderService purchaseOrderService) {
+        this.purchaseOrderService = purchaseOrderService;
+    }
 
     @GetMapping("/list")
     public Result<List<PurchaseOrder>> list(@RequestParam(required = false) String search,
@@ -38,7 +41,7 @@ public class PurchaseOrderController {
     }
 
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody PurchaseOrderRequest request, HttpServletRequest servletRequest) {
+    public Result<Void> add(@Valid @RequestBody PurchaseOrderRequest request, HttpServletRequest servletRequest) {
         Long userId = (Long) servletRequest.getAttribute("userId");
         if (request.getOrder().getCreateUser() == null) {
             request.getOrder().setCreateUser(userId);
@@ -48,7 +51,7 @@ public class PurchaseOrderController {
     }
 
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody PurchaseOrderRequest request, HttpServletRequest servletRequest) {
+    public Result<Void> update(@Valid @RequestBody PurchaseOrderRequest request, HttpServletRequest servletRequest) {
         Long userId = (Long) servletRequest.getAttribute("userId");
         request.getOrder().setUpdateUser(userId);
         purchaseOrderService.update(request.getOrder(), request.getItems());
@@ -56,7 +59,7 @@ public class PurchaseOrderController {
     }
 
     @PostMapping("/audit/{id}")
-    public Result<Void> audit(@PathVariable Long id, @RequestBody PurchaseAuditRequest request, HttpServletRequest servletRequest) {
+    public Result<Void> audit(@PathVariable Long id, @Valid @RequestBody PurchaseAuditRequest request, HttpServletRequest servletRequest) {
         Long userId = (Long) servletRequest.getAttribute("userId");
         purchaseOrderService.audit(id, request.getStatus(), userId, request.getAuditRemark());
         return Result.success();

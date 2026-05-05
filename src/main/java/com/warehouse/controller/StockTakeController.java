@@ -6,7 +6,7 @@ import com.warehouse.dto.StockTakeItemUpdateDTO;
 import com.warehouse.service.StockTakeService;
 import com.warehouse.vo.StockTakeVO;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,18 +15,21 @@ import java.util.List;
 @RequestMapping("/api/stockTake")
 public class StockTakeController {
 
-    @Autowired
-    private StockTakeService stockTakeService;
+    private final StockTakeService stockTakeService;
+
+    public StockTakeController(StockTakeService stockTakeService) {
+        this.stockTakeService = stockTakeService;
+    }
 
     @PostMapping("/create")
-    public Result<Void> create(@RequestBody StockTakeDTO stockTakeDTO, HttpServletRequest request) {
+    public Result<Void> create(@Valid @RequestBody StockTakeDTO stockTakeDTO, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("userId");
         stockTakeService.createStockTake(stockTakeDTO, userId);
         return Result.success();
     }
 
     @PostMapping("/updateItem")
-    public Result<Void> updateItem(@RequestBody StockTakeItemUpdateDTO updateDTO) {
+    public Result<Void> updateItem(@Valid @RequestBody StockTakeItemUpdateDTO updateDTO) {
         stockTakeService.updateStockTakeItem(updateDTO);
         return Result.success();
     }

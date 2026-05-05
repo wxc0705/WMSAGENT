@@ -8,7 +8,6 @@ import com.warehouse.mapper.*;
 import com.warehouse.service.StockTakeService;
 import com.warehouse.vo.StockTakeItemVO;
 import com.warehouse.vo.StockTakeVO;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,29 +19,32 @@ import java.util.List;
 @Service
 public class StockTakeServiceImpl implements StockTakeService {
 
-    @Autowired
-    private StockTakeMapper stockTakeMapper;
+    private final StockTakeMapper stockTakeMapper;
 
-    @Autowired
-    private StockTakeItemMapper stockTakeItemMapper;
+    private final StockTakeItemMapper stockTakeItemMapper;
 
-    @Autowired
-    private InventoryMapper inventoryMapper;
+    private final InventoryMapper inventoryMapper;
 
-    @Autowired
-    private InventoryFlowMapper inventoryFlowMapper;
+    private final InventoryFlowMapper inventoryFlowMapper;
 
-    @Autowired
-    private ProductMapper productMapper;
+    private final ProductMapper productMapper;
 
-    @Autowired
-    private WarehouseMapper warehouseMapper;
+    private final WarehouseMapper warehouseMapper;
 
-    @Autowired
-    private LocationMapper locationMapper;
+    private final LocationMapper locationMapper;
 
-    @Autowired
-    private UserMapper userMapper;
+    private final UserMapper userMapper;
+
+    public StockTakeServiceImpl(StockTakeMapper stockTakeMapper, StockTakeItemMapper stockTakeItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, UserMapper userMapper) {
+        this.stockTakeMapper = stockTakeMapper;
+        this.stockTakeItemMapper = stockTakeItemMapper;
+        this.inventoryMapper = inventoryMapper;
+        this.inventoryFlowMapper = inventoryFlowMapper;
+        this.productMapper = productMapper;
+        this.warehouseMapper = warehouseMapper;
+        this.locationMapper = locationMapper;
+        this.userMapper = userMapper;
+    }
 
     @Override
     @Transactional

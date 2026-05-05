@@ -7,10 +7,10 @@ import com.warehouse.entity.*;
 import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
+import com.warehouse.service.RedissonLockService;
 import com.warehouse.service.StockOutService;
 import com.warehouse.vo.StockOutItemVO;
 import com.warehouse.vo.StockOutVO;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,45 +24,55 @@ import java.util.Set;
 @Service
 public class StockOutServiceImpl implements StockOutService {
 
-    @Autowired
-    private StockOutMapper stockOutMapper;
+    private final StockOutMapper stockOutMapper;
 
-    @Autowired
-    private StockOutItemMapper stockOutItemMapper;
+    private final StockOutItemMapper stockOutItemMapper;
 
-    @Autowired
-    private InventoryMapper inventoryMapper;
+    private final InventoryMapper inventoryMapper;
 
-    @Autowired
-    private InventoryFlowMapper inventoryFlowMapper;
+    private final InventoryFlowMapper inventoryFlowMapper;
 
-    @Autowired
-    private ProductMapper productMapper;
+    private final ProductMapper productMapper;
 
-    @Autowired
-    private WarehouseMapper warehouseMapper;
+    private final WarehouseMapper warehouseMapper;
 
-    @Autowired
-    private LocationMapper locationMapper;
+    private final LocationMapper locationMapper;
 
-    @Autowired
-    private CustomerMapper customerMapper;
+    private final CustomerMapper customerMapper;
 
-    @Autowired
-    private SalesOrderMapper salesOrderMapper;
+    private final SalesOrderMapper salesOrderMapper;
 
-    @Autowired
-    private SalesOrderItemMapper salesOrderItemMapper;
+    private final SalesOrderItemMapper salesOrderItemMapper;
 
-    @Autowired
-    private UserMapper userMapper;
+    private final UserMapper userMapper;
 
-    @Autowired
-    private BusinessNotificationPublisher notificationPublisher;
+    private final BusinessNotificationPublisher notificationPublisher;
+
+    private final RedissonLockService redissonLockService;
+
+    public StockOutServiceImpl(StockOutMapper stockOutMapper, StockOutItemMapper stockOutItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, CustomerMapper customerMapper, SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper, UserMapper userMapper, BusinessNotificationPublisher notificationPublisher, RedissonLockService redissonLockService) {
+        this.stockOutMapper = stockOutMapper;
+        this.stockOutItemMapper = stockOutItemMapper;
+        this.inventoryMapper = inventoryMapper;
+        this.inventoryFlowMapper = inventoryFlowMapper;
+        this.productMapper = productMapper;
+        this.warehouseMapper = warehouseMapper;
+        this.locationMapper = locationMapper;
+        this.customerMapper = customerMapper;
+        this.salesOrderMapper = salesOrderMapper;
+        this.salesOrderItemMapper = salesOrderItemMapper;
+        this.userMapper = userMapper;
+        this.notificationPublisher = notificationPublisher;
+        this.redissonLockService = redissonLockService;
+    }
 
     @Override
     @Transactional
     public void createStockOut(StockOutDTO stockOutDTO, Long userId) {
+        redissonLockService.execute(buildStockOutCreateLockKey(stockOutDTO), () -> createStockOutLocked(stockOutDTO, userId));
+    }
+
+    private void createStockOutLocked(StockOutDTO stockOutDTO, Long userId) {
         validateCreateBasics(stockOutDTO);
         String sourceType = stockOutDTO.getSourceType();
         if (sourceType == null || sourceType.isBlank()) {
@@ -155,12 +165,16 @@ public class StockOutServiceImpl implements StockOutService {
     @Override
     @Transactional
     public void confirmStockOut(Long id, Long userId) {
+        redissonLockService.execute(buildStockOutConfirmLockKey(id), () -> confirmStockOutLocked(id, userId));
+    }
+
+    private void confirmStockOutLocked(Long id, Long userId) {
         StockOut stockOut = stockOutMapper.findById(id);
         if (stockOut == null) {
             throw new BusinessException("出库单不存在");
         }
         if (!"NEW".equals(stockOut.getStatus()) && !"APPROVED".equals(stockOut.getStatus())) {
-            throw new BusinessException("只有新建或已审批的出库单可以确认出库");
+            throw new BusinessException("只有新建或已审核的出库单可以确认出库");
         }
         if (stockOutMapper.markConfirming(id) == 0) {
             throw new BusinessException("出库单正在处理或状态已变化，请刷新后重试");
@@ -207,7 +221,7 @@ public class StockOutServiceImpl implements StockOutService {
     private void publishStockOutCreated(StockOut stockOut) {
         NotificationMessage message = new NotificationMessage();
         message.setType("STOCK_OUT_CREATED");
-        message.setTitle("新增出库待处理");
+        message.setTitle("新增出库待确认");
         message.setContent("出库单 " + stockOut.getOutNo() + " 已申请，待仓库专员确认，数量 " + defaultZero(stockOut.getTotalNum()));
         message.setLevel("warning");
         message.setBusinessType("STOCK_OUT");
@@ -417,6 +431,28 @@ public class StockOutServiceImpl implements StockOutService {
         salesOrderMapper.updateOutStatus(salesOrderId, outStatus);
     }
 
+    private String buildStockOutCreateLockKey(StockOutDTO stockOutDTO) {
+        if (stockOutDTO == null) {
+            return "stock-out:create:empty";
+        }
+        String sourceType = stockOutDTO.getSourceType();
+        if (sourceType == null || sourceType.isBlank()) {
+            sourceType = stockOutDTO.getSourceId() == null ? "OTHER" : "SALES";
+        }
+        if (stockOutDTO.getSourceId() != null) {
+            return "stock-out:create:source:" + sourceType + ":" + stockOutDTO.getSourceId();
+        }
+        return "stock-out:create:warehouse:" + keyPart(stockOutDTO.getWarehouseId());
+    }
+
+    private String buildStockOutConfirmLockKey(Long id) {
+        return "stock-out:confirm:" + keyPart(id);
+    }
+
+    private String keyPart(Object value) {
+        return value == null ? "none" : value.toString();
+    }
+
     private void validateCreateBasics(StockOutDTO stockOutDTO) {
         if (stockOutDTO == null) {
             throw new BusinessException("出库单不能为空");
@@ -444,7 +480,7 @@ public class StockOutServiceImpl implements StockOutService {
             throw new BusinessException("销售单不存在");
         }
         if (!"APPROVED".equals(salesOrder.getStatus())) {
-            throw new BusinessException("只有已审批销售单可以出库");
+            throw new BusinessException("只有已审核销售单可以出库");
         }
         if ("ALL_OUT".equals(salesOrder.getOutStatus())) {
             throw new BusinessException("销售单已全部出库");

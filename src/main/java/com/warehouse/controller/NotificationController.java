@@ -1,11 +1,12 @@
 package com.warehouse.controller;
 
+import com.warehouse.common.RequestUserContext;
 import com.warehouse.common.Result;
 import com.warehouse.common.RoleNormalizer;
 import com.warehouse.entity.BizNotification;
 import com.warehouse.mapper.BizNotificationMapper;
-import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.Data;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,8 +16,11 @@ import java.util.List;
 @RequestMapping("/api/notifications")
 public class NotificationController {
 
-    @Resource
-    private BizNotificationMapper bizNotificationMapper;
+    private final BizNotificationMapper bizNotificationMapper;
+
+    public NotificationController(BizNotificationMapper bizNotificationMapper) {
+        this.bizNotificationMapper = bizNotificationMapper;
+    }
 
     @GetMapping("/unread")
     public Result<List<BizNotification>> unread(@RequestParam(required = false) Integer limit,
@@ -53,7 +57,7 @@ public class NotificationController {
     }
 
     @PostMapping("/read")
-    public Result<Integer> markReadBatch(@RequestBody NotificationReadRequest readRequest,
+    public Result<Integer> markReadBatch(@Valid @RequestBody NotificationReadRequest readRequest,
                                          HttpServletRequest request) {
         if (readRequest == null || readRequest.getIds() == null || readRequest.getIds().isEmpty()) {
             return Result.success(0);
@@ -69,8 +73,8 @@ public class NotificationController {
     }
 
     private UserScope currentScope(HttpServletRequest request) {
-        Long userId = (Long) request.getAttribute("userId");
-        String role = RoleNormalizer.normalize((String) request.getAttribute("role"));
+        Long userId = RequestUserContext.currentUserId(request);
+        String role = RoleNormalizer.normalize(RequestUserContext.currentUserRole(request));
         return new UserScope(userId, role);
     }
 

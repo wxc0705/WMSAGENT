@@ -24,7 +24,7 @@ public class Customer {
     private Date updateTime;        // 更新时间
 
     private String activityStatus;  // 活动状态
-    private Integer orderCount;     // 订单数量
-    private BigDecimal totalSalesAmount; // 总销售额
+    private Integer orderCount;     // 订单数
+    private BigDecimal totalSalesAmount; // 总销售金额
     private BigDecimal averageOrderAmount;  // 平均订单金额
 }

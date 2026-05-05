@@ -2,7 +2,6 @@ package com.warehouse.controller;
 
 import com.warehouse.common.Result;
 import com.warehouse.common.RoleNormalizer;
-import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,8 +22,11 @@ public class DashboardController {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE;
 
-    @Resource
-    private JdbcTemplate jdbcTemplate;
+    private final JdbcTemplate jdbcTemplate;
+
+    public DashboardController(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
 
     @GetMapping("/data")
     public Result<Map<String, Object>> getDashboardData(HttpServletRequest request) {
@@ -171,13 +173,13 @@ public class DashboardController {
                 groups.add(List.of(
                         card("采购单总数", summary.get("purchaseOrderCount"), "全部采购业务", "/purchase", null),
                         card("待管理员审核", summary.get("pendingPurchaseAudit"), "已提交采购单", "/purchase", "warning"),
-                        card("待申请入库", summary.get("purchaseReadyForInbound"), "审批通过后需发起入库", "/stockInApproval", "positive"),
+                        card("待申请入库", summary.get("purchaseReadyForInbound"), "审核通过后需发起入库", "/stockInApproval", "positive"),
                         card("低库存商品", summary.get("lowStockProductCount"), "需要补货关注", "/product", "warning")
                 ));
                 groups.add(List.of(
                         card("本月完成采购", summary.get("purchaseFinishedThisMonth"), "已完成入库闭环", "/purchase", "positive"),
                         card("采购被驳回", summary.get("purchaseRejected"), "需修改后重提", "/purchase", "negative"),
-                        card("待确认入库", summary.get("pendingStockIn"), "仓库专员处理中", "/stockInApproval", "warning"),
+                        card("待确认入库", summary.get("pendingStockIn"), "仓库专员待确认", "/stockInApproval", "warning"),
                         card("未读通知", summary.get("unreadNotificationCount"), "采购相关消息", null, "warning")
                 ));
             }
@@ -185,8 +187,8 @@ public class DashboardController {
                 groups.add(List.of(
                         card("销售单总数", summary.get("salesOrderCount"), "全部销售业务", "/sales", null),
                         card("待管理员审核", summary.get("pendingSalesAudit"), "已提交销售单", "/sales", "warning"),
-                        card("待申请出库", summary.get("salesReadyForOutbound"), "审批通过后需发起出库", "/stockOutApproval", "positive"),
-                        card("待确认出库", summary.get("pendingStockOut"), "仓库专员处理中", "/stockOutApproval", "warning")
+                        card("待申请出库", summary.get("salesReadyForOutbound"), "审核通过后需发起出库", "/stockOutApproval", "positive"),
+                        card("待确认出库", summary.get("pendingStockOut"), "仓库专员待确认", "/stockOutApproval", "warning")
                 ));
                 groups.add(List.of(
                         card("本月完成销售", summary.get("salesFinishedThisMonth"), "已完成出库闭环", "/sales", "positive"),
@@ -200,7 +202,7 @@ public class DashboardController {
                         card("库存总量", summary.get("totalStock"), "锁定库存 " + summary.get("lockedStock"), "/inventory", null),
                         card("待确认入库", summary.get("pendingStockIn"), "采购入库和其他入库", "/stockInApproval", "warning"),
                         card("待确认出库", summary.get("pendingStockOut"), "销售出库和其他出库", "/stockOutApproval", "warning"),
-                        card("待处理调拨", summary.get("pendingTransfer"), "库存调拨任务", "/inventoryTransfer", "warning")
+                        card("待执行调拨", summary.get("pendingTransfer"), "库存调拨任务", "/inventoryTransfer", "warning")
                 ));
                 groups.add(List.of(
                         card("今日入库", summary.get("todayInbound"), "已确认入库流水", "/stockInApproval", "positive"),
@@ -221,10 +223,10 @@ public class DashboardController {
                                 "基础资料规模", "/warehouse", null)
                 ));
                 groups.add(List.of(
-                        card("待审核采购", summary.get("pendingPurchaseAudit"), "管理员待处理", "/purchase", "warning"),
-                        card("待审核销售", summary.get("pendingSalesAudit"), "管理员待处理", "/sales", "warning"),
-                        card("待确认入库", summary.get("pendingStockIn"), "仓库专员处理", "/stockInApproval", "warning"),
-                        card("待确认出库", summary.get("pendingStockOut"), "仓库专员处理", "/stockOutApproval", "warning")
+                        card("待审核采购", summary.get("pendingPurchaseAudit"), "管理员待审核", "/purchase", "warning"),
+                        card("待审核销售", summary.get("pendingSalesAudit"), "管理员待审核", "/sales", "warning"),
+                        card("待确认入库", summary.get("pendingStockIn"), "仓库专员待确认", "/stockInApproval", "warning"),
+                        card("待确认出库", summary.get("pendingStockOut"), "仓库专员待确认", "/stockOutApproval", "warning")
                 ));
             }
         }
@@ -233,10 +235,10 @@ public class DashboardController {
 
     private List<Map<String, Object>> buildAmountCards(String role, Map<String, Object> summary) {
         if ("Purchasing Staff".equals(role)) {
-            return List.of(amountCard("本月采购金额", summary.get("monthPurchaseAmount"), "/purchase", "审批通过和已完成采购"));
+            return List.of(amountCard("本月采购金额", summary.get("monthPurchaseAmount"), "/purchase", "已审核和已完成采购"));
         }
         if ("Sales Staff".equals(role)) {
-            return List.of(amountCard("本月销售金额", summary.get("monthSalesAmount"), "/sales", "审批通过和已完成销售"));
+            return List.of(amountCard("本月销售金额", summary.get("monthSalesAmount"), "/sales", "已审核和已完成销售"));
         }
         if ("Warehouse Staff".equals(role)) {
             return List.of(
@@ -245,8 +247,8 @@ public class DashboardController {
             );
         }
         return List.of(
-                amountCard("本月采购金额", summary.get("monthPurchaseAmount"), "/purchase", "审批通过和已完成采购"),
-                amountCard("本月销售金额", summary.get("monthSalesAmount"), "/sales", "审批通过和已完成销售")
+                amountCard("本月采购金额", summary.get("monthPurchaseAmount"), "/purchase", "已审核和已完成采购"),
+                amountCard("本月销售金额", summary.get("monthSalesAmount"), "/sales", "已审核和已完成销售")
         );
     }
 
@@ -305,7 +307,7 @@ public class DashboardController {
                     FROM stock_out
                     WHERE status IN ('NEW', 'APPROVED', 'PROCESSING')
                     UNION ALL
-                    SELECT '待处理调拨' AS type, transfer_no AS bizNo, status, create_time AS createTime, '/inventoryTransfer' AS route
+                    SELECT '待执行调拨' AS type, transfer_no AS bizNo, status, create_time AS createTime, '/inventoryTransfer' AS route
                     FROM inventory_transfer
                     WHERE status IN ('PENDING', 'APPROVED', 'PROCESSING')
                     ORDER BY createTime DESC

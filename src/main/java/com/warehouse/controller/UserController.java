@@ -5,11 +5,11 @@ import com.warehouse.dto.LoginDTO;
 import com.warehouse.dto.UserAddDTO;
 import com.warehouse.dto.UserUpdateDTO;
 import com.warehouse.entity.User;
+import com.warehouse.service.PermissionService;
 import com.warehouse.service.UserService;
 import com.warehouse.vo.LoginVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,8 +18,13 @@ import java.util.List;
 @RequestMapping("/api/user")
 public class UserController {
 
-    @Autowired
-    private UserService userService;
+    private final UserService userService;
+    private final PermissionService permissionService;
+
+    public UserController(UserService userService, PermissionService permissionService) {
+        this.userService = userService;
+        this.permissionService = permissionService;
+    }
 
     // 用户登录进行鉴权 传参类型 LoginDTO类
     @PostMapping("/login")
@@ -31,7 +36,7 @@ public class UserController {
     @GetMapping("/list")
     public Result<List<User>> list(HttpServletRequest request) {
         String role = (String) request.getAttribute("role"); // 使用 getAttribute 获取用户 role 角色
-        if (!isAdmin(role)) {
+        if (!permissionService.hasActionPermission(role, "system", "view")) {
             return Result.error("无权限");
         }
         return Result.success(userService.getUserList());
@@ -39,9 +44,9 @@ public class UserController {
 
     // 只有管理员权限才能添加用户
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody UserAddDTO userAddDTO, HttpServletRequest request) {
+    public Result<Void> add(@Valid @RequestBody UserAddDTO userAddDTO, HttpServletRequest request) {
         String role = (String) request.getAttribute("role");
-        if (!isAdmin(role)) { // 判断用户角色是否为管理员
+        if (!permissionService.hasActionPermission(role, "system", "add")) {
             return Result.error("无权限");
         }
         userService.addUser(userAddDTO);
@@ -50,9 +55,9 @@ public class UserController {
 
     // 只用管理员更新用户
     @PutMapping("/update")
-    public Result<Void> update(@RequestBody UserUpdateDTO userUpdateDTO, HttpServletRequest request) {
+    public Result<Void> update(@Valid @RequestBody UserUpdateDTO userUpdateDTO, HttpServletRequest request) {
         String role = (String) request.getAttribute("role");
-        if (!isAdmin(role)) {
+        if (!permissionService.hasActionPermission(role, "system", "edit")) {
             return Result.error("无权限");
         }
         userService.updateUser(userUpdateDTO);
@@ -63,7 +68,7 @@ public class UserController {
     @PutMapping("/{id}/status")
     public Result<Void> updateStatus(@PathVariable Long id, @RequestParam Integer status, HttpServletRequest request) {
         String role = (String) request.getAttribute("role");
-        if (!isAdmin(role)) {
+        if (!permissionService.hasActionPermission(role, "system", "edit")) {
             return Result.error("无权限");
         }
         userService.updateStatus(id, status);
@@ -72,7 +77,7 @@ public class UserController {
 
     // 用户的注册与添加用户公用
     @PostMapping("/register")
-    public Result<Void> register(@RequestBody UserAddDTO userAddDTO) {
+    public Result<Void> register(@Valid @RequestBody UserAddDTO userAddDTO) {
         userService.addUser(userAddDTO);
         return Result.success();
     }
@@ -89,11 +94,5 @@ public class UserController {
     @PostMapping("/logout")
     public Result<Void> logout() {
         return Result.success();
-    }
-
-
-    // 判断用户角色是否为管理员
-    private boolean isAdmin(String role) {
-        return "ADMIN".equals(role) || "Administrator".equals(role);
     }
 }

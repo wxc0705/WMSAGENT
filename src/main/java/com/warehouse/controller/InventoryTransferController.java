@@ -5,8 +5,8 @@ import com.warehouse.dto.SalesTransferRequestDTO;
 import com.warehouse.entity.InventoryTransfer;
 import com.warehouse.entity.InventoryTransferItem;
 import com.warehouse.service.InventoryTransferService;
-import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.Data;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,8 +16,11 @@ import java.util.List;
 @RequestMapping("/api/inventory/transfer")
 public class InventoryTransferController {
 
-    @Resource
-    private InventoryTransferService inventoryTransferService;
+    private final InventoryTransferService inventoryTransferService;
+
+    public InventoryTransferController(InventoryTransferService inventoryTransferService) {
+        this.inventoryTransferService = inventoryTransferService;
+    }
 
     @GetMapping("/list")
     public Result<List<InventoryTransfer>> list(@RequestParam(required = false) String search,
@@ -37,7 +40,7 @@ public class InventoryTransferController {
     }
 
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody InventoryTransferRequest request, HttpServletRequest servletRequest) {
+    public Result<Void> add(@Valid @RequestBody InventoryTransferRequest request, HttpServletRequest servletRequest) {
         Long userId = (Long) servletRequest.getAttribute("userId");
         if (request.getTransfer().getCreateUser() == null) {
             request.getTransfer().setCreateUser(userId);
@@ -47,7 +50,7 @@ public class InventoryTransferController {
     }
 
     @PostMapping("/request-sales")
-    public Result<Void> requestFromSales(@RequestBody SalesTransferRequestDTO request,
+    public Result<Void> requestFromSales(@Valid @RequestBody SalesTransferRequestDTO request,
                                          HttpServletRequest servletRequest) {
         Long userId = (Long) servletRequest.getAttribute("userId");
         inventoryTransferService.requestFromSalesOrder(request, userId);
@@ -55,7 +58,7 @@ public class InventoryTransferController {
     }
 
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody InventoryTransferRequest request) {
+    public Result<Void> update(@Valid @RequestBody InventoryTransferRequest request) {
         inventoryTransferService.update(request.getTransfer(), request.getItems());
         return Result.success();
     }

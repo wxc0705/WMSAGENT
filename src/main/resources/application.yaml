@@ -1,77 +1,157 @@
-server:
-  port: 9009
-
+# 只从 mysql/.env 读取配置；不使用 optional，缺少 .env 时启动失败。
 spring:
+  config:
+    import: file:.env[.properties]
+
+  # MVC 异步请求超时，主要用于 AI 流式响应。
+  mvc:
+    async:
+      request-timeout: ${SPRING_MVC_ASYNC_REQUEST_TIMEOUT}
+
+  # 主业务库。
   datasource:
-    url: jdbc:mysql://localhost:3307/storemanagement?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
-    username: root
-    password: root
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${MYSQL_JDBC_URL}
+    username: ${MYSQL_USERNAME}
+    password: ${MYSQL_PASSWORD}
+    driver-class-name: ${MYSQL_DRIVER_CLASS_NAME}
 
+  # Redis 缓存和 Redisson 分布式锁共用这组连接配置。
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      database: ${REDIS_DATABASE}
+      password: ${REDIS_PASSWORD}
+      timeout: ${REDIS_TIMEOUT}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT}
+
+  # RabbitMQ 连接、发布确认和消费者基础参数。
   rabbitmq:
-    host: ${RABBITMQ_HOST:121.196.221.29}
-    port: ${RABBITMQ_PORT:5672}
-    username: ${RABBITMQ_USERNAME:root}
-    password: ${RABBITMQ_PASSWORD:root}
-    virtual-host: ${RABBITMQ_VHOST:WarehouseMessage}
-
-    publisher-confirm-type: correlated
-    publisher-returns: true
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: ${RABBITMQ_VHOST}
+    publisher-confirm-type: ${RABBITMQ_PUBLISHER_CONFIRM_TYPE}
+    publisher-returns: ${RABBITMQ_PUBLISHER_RETURNS}
     template:
-      mandatory: true # 开启消息发送失败返回功能
+      mandatory: ${RABBITMQ_TEMPLATE_MANDATORY}
     listener:
       simple:
-        acknowledge-mode: manual
-        missing-queues-fatal: false # 开启队列不存在报错
-        prefetch: 5  # 一次获取的消息数量
+        acknowledge-mode: ${RABBITMQ_LISTENER_ACKNOWLEDGE_MODE}
+        missing-queues-fatal: ${RABBITMQ_LISTENER_MISSING_QUEUES_FATAL}
+        prefetch: ${RABBITMQ_LISTENER_PREFETCH}
         retry:
-          enabled: false
+          enabled: ${RABBITMQ_LISTENER_RETRY_ENABLED}
 
-  # Redis 配置（Redisson 使用）
-#  data:
-#    redis:
-#      host: localhost
-#      port: 6379
-#      password:
-#      database: 0
-#      timeout: 3000ms
-#      lettuce:
-#        pool:
-#          max-active: 8
-#          max-idle: 8
-#          min-idle: 0
-#          max-wait: -1ms
+# Web 服务端口、连接超时和 Session 过期时间。
+server:
+  port: ${SERVER_PORT}
+  tomcat:
+    connection-timeout: ${SERVER_TOMCAT_CONNECTION_TIMEOUT}
+  servlet:
+    session:
+      timeout: ${SERVER_SESSION_TIMEOUT}
 
+# MyBatis XML、实体别名和字段映射规则。
 mybatis:
-  mapper-locations: classpath:mapper/*.xml
-  type-aliases-package: com.warehouse.entity
+  mapper-locations: ${MYBATIS_MAPPER_LOCATIONS}
+  type-aliases-package: ${MYBATIS_TYPE_ALIASES_PACKAGE}
   configuration:
-    map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    map-underscore-to-camel-case: ${MYBATIS_MAP_UNDERSCORE_TO_CAMEL_CASE}
+    log-impl: ${MYBATIS_LOG_IMPL}
 
+# JWT 登录令牌配置。
 jwt:
-  secret: this_is_a_very_secure_key_with_at_least_32_bytes_length!
-  expiration: 86400000
+  secret: ${JWT_SECRET}
+  expiration: ${JWT_EXPIRATION_MS}
 
+# Ollama 聊天模型配置。
 ollama:
-  url: http://localhost:11434
-  model: qwen2.5-coder:7b
+  url: ${OLLAMA_URL}
+  model: ${OLLAMA_MODEL}
+  keep-alive: ${OLLAMA_KEEP_ALIVE}
+  num-ctx: ${OLLAMA_NUM_CTX}
+  num-predict: ${OLLAMA_NUM_PREDICT}
+  temperature: ${OLLAMA_TEMPERATURE}
+  connect-timeout-ms: ${OLLAMA_CONNECT_TIMEOUT_MS}
+  read-timeout-ms: ${OLLAMA_READ_TIMEOUT_MS}
 
 wms:
-  notification:
-    exchange: wms.business.exchange
-    dead-letter-exchange: wms.business.notice.dlx
+  # Redisson 分布式锁参数。
+  redisson:
+    lock:
+      wait-seconds: ${REDISSON_LOCK_WAIT_SECONDS}
+      lease-seconds: ${REDISSON_LOCK_LEASE_SECONDS}
 
-    queues:
-      admin: wms.admin.notice.queue
-      warehouse: wms.warehouse.notice.queue
-      purchasing: wms.purchase.notice.queue
-      sales: wms.sale.notice.queue
-      dead: wms.notice.dead.queue
+  # 库存预警定时扫描和推送数量控制。
+  inventory-alert:
+    scheduler-enabled: ${INVENTORY_ALERT_SCHEDULER_ENABLED}
+    initial-delay-ms: ${INVENTORY_ALERT_INITIAL_DELAY_MS}
+    fixed-delay-ms: ${INVENTORY_ALERT_FIXED_DELAY_MS}
+    locked-ratio-threshold: ${INVENTORY_ALERT_LOCKED_RATIO_THRESHOLD}
+    scan-limit: ${INVENTORY_ALERT_SCAN_LIMIT}
 
-    routing-keys:
-      admin: notice.admin.#
-      warehouse: notice.warehouse.#
-      purchasing: notice.purchase.#
-      sales: notice.sale.#
-      dead: notice.dead
+agent:
+  # RAG 文档父子切片参数。
+  chunk:
+    parent-max-chars: ${AGENT_CHUNK_PARENT_MAX_CHARS}
+    child-max-chars: ${AGENT_CHUNK_CHILD_MAX_CHARS}
+    child-overlap-chars: ${AGENT_CHUNK_CHILD_OVERLAP_CHARS}
+
+  # Elasticsearch 关键词检索配置。
+  elasticsearch:
+    enabled: ${ELASTICSEARCH_ENABLED}
+    url: ${ELASTICSEARCH_URL}
+    index-name: ${ELASTICSEARCH_INDEX_NAME}
+    connect-timeout-ms: ${ELASTICSEARCH_CONNECT_TIMEOUT_MS}
+    read-timeout-ms: ${ELASTICSEARCH_READ_TIMEOUT_MS}
+
+  # PGVector 向量检索配置；不用向量库时把 PGVECTOR_ENABLED 配成 false。
+  pgvector:
+    enabled: ${PGVECTOR_ENABLED}
+    jdbc-url: ${PGVECTOR_JDBC_URL}
+    table-name: ${PGVECTOR_TABLE_NAME}
+    username: ${PGVECTOR_USERNAME}
+    password: ${PGVECTOR_PASSWORD}
+
+  # Ollama embedding 配置。
+  embedding:
+    enabled: ${AGENT_EMBEDDING_ENABLED}
+    model: ${AGENT_EMBEDDING_MODEL}
+    connect-timeout-ms: ${AGENT_EMBEDDING_CONNECT_TIMEOUT_MS}
+    read-timeout-ms: ${AGENT_EMBEDDING_READ_TIMEOUT_MS}
+
+  # 本地重排序开关和权重。
+  rerank:
+    enabled: ${AGENT_RERANK_ENABLED}
+    source-score-weight: ${AGENT_RERANK_SOURCE_SCORE_WEIGHT}
+    text-match-weight: ${AGENT_RERANK_TEXT_MATCH_WEIGHT}
+    title-match-weight: ${AGENT_RERANK_TITLE_MATCH_WEIGHT}
+    phrase-match-weight: ${AGENT_RERANK_PHRASE_MATCH_WEIGHT}
+    hybrid-source-weight: ${AGENT_RERANK_HYBRID_SOURCE_WEIGHT}
+    diversity-penalty: ${AGENT_RERANK_DIVERSITY_PENALTY}
+
+  # ReAct 最大轮数和 Observation 裁剪长度。
+  react:
+    max-rounds: ${AGENT_REACT_MAX_ROUNDS}
+    max-observation-chars: ${AGENT_REACT_MAX_OBSERVATION_CHARS}
+
+  # 聊天记忆、检索数量、流式输出和上下文裁剪参数。
+  chat:
+    memory-limit: ${AGENT_CHAT_MEMORY_LIMIT}
+    entity-memory-limit: ${AGENT_CHAT_ENTITY_MEMORY_LIMIT}
+    summary-max-chars: ${AGENT_CHAT_SUMMARY_MAX_CHARS}
+    keyword-search-limit: ${AGENT_CHAT_KEYWORD_SEARCH_LIMIT}
+    vector-search-limit: ${AGENT_CHAT_VECTOR_SEARCH_LIMIT}
+    max-retrieved-chunks: ${AGENT_CHAT_MAX_RETRIEVED_CHUNKS}
+    stream-chunk-size: ${AGENT_CHAT_STREAM_CHUNK_SIZE}
+    answer-max-chunks: ${AGENT_CHAT_ANSWER_MAX_CHUNKS}
+    answer-chunk-chars: ${AGENT_CHAT_ANSWER_CHUNK_CHARS}
+    react-schema-max-chunks: ${AGENT_CHAT_REACT_SCHEMA_MAX_CHUNKS}
+    react-schema-chars: ${AGENT_CHAT_REACT_SCHEMA_CHARS}
+
+  # 知识库文档上传限制。
+  upload:
+    max-file-size-bytes: ${AGENT_UPLOAD_MAX_FILE_SIZE_BYTES}
+    allowed-extensions: ${AGENT_UPLOAD_ALLOWED_EXTENSIONS}

@@ -11,7 +11,6 @@ import com.warehouse.mapper.ProductMapper;
 import com.warehouse.mapper.WarehouseMapper;
 import com.warehouse.service.InventoryService;
 import com.warehouse.vo.InventoryVO;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,17 +23,20 @@ public class InventoryServiceImpl implements InventoryService {
 
     private static final DateTimeFormatter MINUTE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    @Autowired
-    private InventoryMapper inventoryMapper;
+    private final InventoryMapper inventoryMapper;
 
-    @Autowired
-    private ProductMapper productMapper;
+    private final ProductMapper productMapper;
 
-    @Autowired
-    private WarehouseMapper warehouseMapper;
+    private final WarehouseMapper warehouseMapper;
 
-    @Autowired
-    private LocationMapper locationMapper;
+    private final LocationMapper locationMapper;
+
+    public InventoryServiceImpl(InventoryMapper inventoryMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper) {
+        this.inventoryMapper = inventoryMapper;
+        this.productMapper = productMapper;
+        this.warehouseMapper = warehouseMapper;
+        this.locationMapper = locationMapper;
+    }
 
     @Override
     public List<InventoryVO> getInventoryList(Long productId, Long warehouseId, String search) {

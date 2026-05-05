@@ -2,19 +2,27 @@ package com.warehouse.controller;
 
 import com.warehouse.common.Result;
 import com.warehouse.entity.Inventory;
+import com.warehouse.service.InventoryAlertService;
 import com.warehouse.service.InventoryService;
 import com.warehouse.vo.InventoryVO;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/inventory")
 public class InventoryController {
 
-    @Autowired
-    private InventoryService inventoryService;
+    private final InventoryService inventoryService;
+    private final InventoryAlertService inventoryAlertService;
+
+    public InventoryController(InventoryService inventoryService,
+                               InventoryAlertService inventoryAlertService) {
+        this.inventoryService = inventoryService;
+        this.inventoryAlertService = inventoryAlertService;
+    }
 
     @GetMapping("/list")
     public Result<List<InventoryVO>> list(
@@ -25,19 +33,28 @@ public class InventoryController {
         return Result.success(inventories);
     }
 
+    @GetMapping("/alerts")
+    public Result<List<Map<String, Object>>> alerts(
+            @RequestParam(required = false) Long warehouseId,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String alertType,
+            @RequestParam(required = false) Integer limit) {
+        return Result.success(inventoryAlertService.listAlerts(warehouseId, search, alertType, limit));
+    }
+
     @GetMapping("/get/{id}")
     public Result<InventoryVO> get(@PathVariable Long id) {
         return Result.success(inventoryService.getInventoryById(id));
     }
 
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody Inventory inventory) {
+    public Result<Void> add(@Valid @RequestBody Inventory inventory) {
         inventoryService.addInventory(inventory);
         return Result.success();
     }
 
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody Inventory inventory) {
+    public Result<Void> update(@Valid @RequestBody Inventory inventory) {
         inventoryService.updateInventory(inventory);
         return Result.success();
     }

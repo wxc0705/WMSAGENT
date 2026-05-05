@@ -19,6 +19,8 @@ public interface CustomerMapper {
 
     Customer selectById(@Param("id") Long id);
 
+    int updateCustomerCode(@Param("id") Long id, @Param("customerCode") String customerCode);
+
     int insert(Customer customer);
 
     int update(Customer customer);

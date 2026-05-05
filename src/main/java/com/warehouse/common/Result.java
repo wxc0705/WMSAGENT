@@ -21,10 +21,7 @@ public class Result<T> {
     }
 
     public static <T> Result<T> error(String message) {
-        Result<T> result = new Result<>();
-        result.setCode(500);
-        result.setMessage(message);
-        return result;
+        return error(500, message);
     }
 
     public static <T> Result<T> error(Integer code, String message) {
@@ -32,5 +29,21 @@ public class Result<T> {
         result.setCode(code);
         result.setMessage(message);
         return result;
+    }
+
+    public static <T> Result<T> fail(String message) {
+        return error(400, message);
+    }
+
+    public static <T> Result<T> notFound(String message) {
+        return error(404, message);
+    }
+
+    public static <T> Result<T> unauthorized(String message) {
+        return error(401, message);
+    }
+
+    public static <T> Result<T> forbidden(String message) {
+        return error(403, message);
     }
 }

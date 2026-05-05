@@ -6,20 +6,28 @@ import com.warehouse.entity.Warehouse;
 import com.warehouse.mapper.LocationMapper;
 import com.warehouse.mapper.WarehouseMapper;
 import com.warehouse.service.WarehouseService;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class WarehouseServiceImpl implements WarehouseService {
 
-    @Autowired
-    private WarehouseMapper warehouseMapper;
+    private static final String WAREHOUSE_CODE_PREFIX = "WH";
+    private static final int WAREHOUSE_CODE_WIDTH = 6;
+    private static final AtomicLong TEMP_CODE_SEQUENCE = new AtomicLong();
 
-    @Autowired
-    private LocationMapper locationMapper;
+    private final WarehouseMapper warehouseMapper;
+
+    private final LocationMapper locationMapper;
+
+    public WarehouseServiceImpl(WarehouseMapper warehouseMapper, LocationMapper locationMapper) {
+        this.warehouseMapper = warehouseMapper;
+        this.locationMapper = locationMapper;
+    }
 
     @Override
     public List<Warehouse> list(String search,
@@ -63,11 +71,6 @@ public class WarehouseServiceImpl implements WarehouseService {
     @Transactional
     public void addWarehouse(Warehouse warehouse) {
         validateWarehouse(warehouse, false);
-        Warehouse existWarehouse = warehouseMapper.findByCode(warehouse.getWarehouseCode().trim());
-        if (existWarehouse != null) {
-            throw new BusinessException("仓库编码已存在");
-        }
-        warehouse.setWarehouseCode(warehouse.getWarehouseCode().trim());
         warehouse.setWarehouseName(warehouse.getWarehouseName().trim());
         warehouse.setWarehouseType(trimToNull(warehouse.getWarehouseType()));
         warehouse.setAddress(trimToNull(warehouse.getAddress()));
@@ -76,7 +79,8 @@ public class WarehouseServiceImpl implements WarehouseService {
         warehouse.setSortNo(warehouse.getSortNo() == null ? 0 : warehouse.getSortNo());
         warehouse.setRemark(trimToNull(warehouse.getRemark()));
         warehouse.setStatus(warehouse.getStatus() == null ? 1 : warehouse.getStatus());
-        warehouseMapper.insert(warehouse);
+        insertWithTemporaryCode(warehouse);
+        assignBusinessCode(warehouse);
     }
 
     @Override
@@ -233,7 +237,7 @@ public class WarehouseServiceImpl implements WarehouseService {
         if (requireId && warehouse.getId() == null) {
             throw new BusinessException("仓库ID不能为空");
         }
-        if (isBlank(warehouse.getWarehouseCode())) {
+        if (requireId && isBlank(warehouse.getWarehouseCode())) {
             throw new BusinessException("仓库编码不能为空");
         }
         if (isBlank(warehouse.getWarehouseName())) {
@@ -260,5 +264,47 @@ public class WarehouseServiceImpl implements WarehouseService {
 
     private boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
+    }
+
+    private void insertWithTemporaryCode(Warehouse warehouse) {
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            warehouse.setWarehouseCode(generateTemporaryCode());
+            try {
+                warehouseMapper.insert(warehouse);
+                return;
+            } catch (DuplicateKeyException exception) {
+                if (attempt == 3) {
+                    throw new BusinessException("仓库临时编码生成失败，请重试");
+                }
+            }
+        }
+    }
+
+    private void assignBusinessCode(Warehouse warehouse) {
+        if (warehouse.getId() == null) {
+            throw new BusinessException("仓库编码生成失败，请重试");
+        }
+        for (int attempt = 0; attempt < 10; attempt++) {
+            String warehouseCode = formatWarehouseCode(warehouse.getId(), attempt);
+            try {
+                warehouseMapper.updateWarehouseCode(warehouse.getId(), warehouseCode);
+                warehouse.setWarehouseCode(warehouseCode);
+                return;
+            } catch (DuplicateKeyException exception) {
+                if (attempt == 9) {
+                    throw new BusinessException("仓库编码生成失败，请重试");
+                }
+            }
+        }
+    }
+
+    private String generateTemporaryCode() {
+        long sequence = TEMP_CODE_SEQUENCE.updateAndGet((value) -> value >= 999999 ? 1 : value + 1);
+        return "TMP" + System.currentTimeMillis() + String.format("%06d", sequence);
+    }
+
+    private String formatWarehouseCode(Long warehouseId, int attempt) {
+        String baseCode = WAREHOUSE_CODE_PREFIX + String.format("%0" + WAREHOUSE_CODE_WIDTH + "d", warehouseId);
+        return attempt == 0 ? baseCode : baseCode + "-" + attempt;
     }
 }

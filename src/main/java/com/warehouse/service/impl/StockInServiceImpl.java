@@ -7,10 +7,10 @@ import com.warehouse.entity.*;
 import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
+import com.warehouse.service.RedissonLockService;
 import com.warehouse.service.StockInService;
 import com.warehouse.vo.StockInItemVO;
 import com.warehouse.vo.StockInVO;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,45 +22,55 @@ import java.util.List;
 @Service
 public class StockInServiceImpl implements StockInService {
 
-    @Autowired
-    private StockInMapper stockInMapper;
+    private final StockInMapper stockInMapper;
 
-    @Autowired
-    private StockInItemMapper stockInItemMapper;
+    private final StockInItemMapper stockInItemMapper;
 
-    @Autowired
-    private InventoryMapper inventoryMapper;
+    private final InventoryMapper inventoryMapper;
 
-    @Autowired
-    private InventoryFlowMapper inventoryFlowMapper;
+    private final InventoryFlowMapper inventoryFlowMapper;
 
-    @Autowired
-    private ProductMapper productMapper;
+    private final ProductMapper productMapper;
 
-    @Autowired
-    private WarehouseMapper warehouseMapper;
+    private final WarehouseMapper warehouseMapper;
 
-    @Autowired
-    private LocationMapper locationMapper;
+    private final LocationMapper locationMapper;
 
-    @Autowired
-    private SupplierMapper supplierMapper;
+    private final SupplierMapper supplierMapper;
 
-    @Autowired
-    private PurchaseOrderMapper purchaseOrderMapper;
+    private final PurchaseOrderMapper purchaseOrderMapper;
 
-    @Autowired
-    private PurchaseOrderItemMapper purchaseOrderItemMapper;
+    private final PurchaseOrderItemMapper purchaseOrderItemMapper;
 
-    @Autowired
-    private UserMapper userMapper;
+    private final UserMapper userMapper;
 
-    @Autowired
-    private BusinessNotificationPublisher notificationPublisher;
+    private final BusinessNotificationPublisher notificationPublisher;
+
+    private final RedissonLockService redissonLockService;
+
+    public StockInServiceImpl(StockInMapper stockInMapper, StockInItemMapper stockInItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, SupplierMapper supplierMapper, PurchaseOrderMapper purchaseOrderMapper, PurchaseOrderItemMapper purchaseOrderItemMapper, UserMapper userMapper, BusinessNotificationPublisher notificationPublisher, RedissonLockService redissonLockService) {
+        this.stockInMapper = stockInMapper;
+        this.stockInItemMapper = stockInItemMapper;
+        this.inventoryMapper = inventoryMapper;
+        this.inventoryFlowMapper = inventoryFlowMapper;
+        this.productMapper = productMapper;
+        this.warehouseMapper = warehouseMapper;
+        this.locationMapper = locationMapper;
+        this.supplierMapper = supplierMapper;
+        this.purchaseOrderMapper = purchaseOrderMapper;
+        this.purchaseOrderItemMapper = purchaseOrderItemMapper;
+        this.userMapper = userMapper;
+        this.notificationPublisher = notificationPublisher;
+        this.redissonLockService = redissonLockService;
+    }
 
     @Override
     @Transactional
     public void createStockIn(StockInDTO stockInDTO, Long userId) {
+        redissonLockService.execute(buildStockInCreateLockKey(stockInDTO), () -> createStockInLocked(stockInDTO, userId));
+    }
+
+    private void createStockInLocked(StockInDTO stockInDTO, Long userId) {
         validateCreateBasics(stockInDTO);
 
         String sourceType = stockInDTO.getSourceType();
@@ -161,12 +171,16 @@ public class StockInServiceImpl implements StockInService {
     @Override
     @Transactional
     public void confirmStockIn(Long id, Long userId) {
+        redissonLockService.execute(buildStockInConfirmLockKey(id), () -> confirmStockInLocked(id, userId));
+    }
+
+    private void confirmStockInLocked(Long id, Long userId) {
         StockIn stockIn = stockInMapper.findById(id);
         if (stockIn == null) {
             throw new BusinessException("入库单不存在");
         }
         if (!"NEW".equals(stockIn.getStatus()) && !"APPROVED".equals(stockIn.getStatus())) {
-            throw new BusinessException("只有新建或已审批的入库单可以确认入库");
+            throw new BusinessException("只有新建或已审核的入库单可以确认入库");
         }
         if (stockInMapper.markConfirming(id) == 0) {
             throw new BusinessException("入库单正在处理或状态已变化，请刷新后重试");
@@ -212,7 +226,7 @@ public class StockInServiceImpl implements StockInService {
     private void publishStockInCreated(StockIn stockIn) {
         NotificationMessage message = new NotificationMessage();
         message.setType("STOCK_IN_CREATED");
-        message.setTitle("新增入库待处理");
+        message.setTitle("新增入库待确认");
         message.setContent("入库单 " + stockIn.getInNo() + " 已申请，待仓库专员确认，数量 " + defaultZero(stockIn.getTotalNum()));
         message.setLevel("warning");
         message.setBusinessType("STOCK_IN");
@@ -314,7 +328,7 @@ public class StockInServiceImpl implements StockInService {
             throw new BusinessException("采购单不存在");
         }
         if (!"APPROVED".equals(purchaseOrder.getStatus())) {
-            throw new BusinessException("只有已审批采购单可以入库");
+            throw new BusinessException("只有已审核采购单可以入库");
         }
         if ("ALL_IN".equals(purchaseOrder.getInStatus())) {
             throw new BusinessException("采购单已全部入库");
@@ -333,6 +347,28 @@ public class StockInServiceImpl implements StockInService {
 
     private boolean isNotInStatus(String inStatus) {
         return inStatus == null || inStatus.isBlank() || "NOT_IN".equals(inStatus);
+    }
+
+    private String buildStockInCreateLockKey(StockInDTO stockInDTO) {
+        if (stockInDTO == null) {
+            return "stock-in:create:empty";
+        }
+        String sourceType = stockInDTO.getSourceType();
+        if (sourceType == null || sourceType.isBlank()) {
+            sourceType = stockInDTO.getSourceId() == null ? "OTHER" : "PURCHASE";
+        }
+        if (stockInDTO.getSourceId() != null) {
+            return "stock-in:create:source:" + sourceType + ":" + stockInDTO.getSourceId();
+        }
+        return "stock-in:create:warehouse:" + keyPart(stockInDTO.getWarehouseId());
+    }
+
+    private String buildStockInConfirmLockKey(Long id) {
+        return "stock-in:confirm:" + keyPart(id);
+    }
+
+    private String keyPart(Object value) {
+        return value == null ? "none" : value.toString();
     }
 
     private String trimToNull(String value) {

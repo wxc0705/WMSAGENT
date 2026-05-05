@@ -5,8 +5,8 @@ import com.warehouse.dto.ProductDTO;
 import com.warehouse.entity.Product;
 import com.warehouse.mapper.ProductMapper;
 import com.warehouse.service.ProductService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -14,8 +14,11 @@ import java.util.List;
 @Service
 public class ProductServiceImpl implements ProductService {
 
-    @Autowired
-    private ProductMapper productMapper;
+    private final ProductMapper productMapper;
+
+    public ProductServiceImpl(ProductMapper productMapper) {
+        this.productMapper = productMapper;
+    }
 
     @Override
     public List<Product> list(String search,
@@ -63,6 +66,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional
     public void addProduct(ProductDTO productDTO) {
         validateProduct(productDTO, false);
         Product product = buildProduct(productDTO);
@@ -70,6 +74,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional
     public void updateProduct(ProductDTO productDTO) {
         validateProduct(productDTO, true);
         Product product = productMapper.findById(productDTO.getId());
@@ -82,6 +87,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional
     public void deleteProduct(Long id) {
         Product product = productMapper.findById(id);
         if (product == null) {

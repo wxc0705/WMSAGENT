@@ -166,7 +166,8 @@ public class BusinessNotificationPublisher {
             case "PURCHASE_CREATED" -> "notice.admin.purchase.apply";
             case "SALES_CREATED" -> "notice.admin.sales.apply";
             case "TRANSFER_REQUESTED" -> "notice.admin.transfer.apply";
-            case "STOCK_IN_CONFIRMED", "STOCK_OUT_CONFIRMED", "TRANSFER_FINISHED" -> "notice.admin.stock.update";
+            case "STOCK_IN_CONFIRMED", "STOCK_OUT_CONFIRMED", "TRANSFER_FINISHED",
+                 "OUT_OF_STOCK", "LOW_STOCK", "LOCKED_RISK" -> "notice.admin.stock.update";
             default -> "notice.admin.system.notice";
         };
     }
@@ -176,6 +177,7 @@ public class BusinessNotificationPublisher {
             case "PURCHASE_APPROVED", "STOCK_IN_CREATED" -> "notice.warehouse.purchase.inbound";
             case "SALES_APPROVED", "STOCK_OUT_CREATED" -> "notice.warehouse.sales.outbound";
             case "TRANSFER_CREATED" -> "notice.warehouse.transfer.apply";
+            case "LOCKED_RISK" -> "notice.warehouse.stock.locked";
             default -> "notice.warehouse.system.notice";
         };
     }
@@ -185,7 +187,7 @@ public class BusinessNotificationPublisher {
             case "PURCHASE_APPROVED" -> "notice.purchase.approved";
             case "PURCHASE_REJECTED" -> "notice.purchase.rejected";
             case "STOCK_IN_CONFIRMED" -> "notice.purchase.inbound.success";
-            case "LOW_STOCK" -> "notice.purchase.stock.low";
+            case "LOW_STOCK", "OUT_OF_STOCK" -> "notice.purchase.stock.low";
             case "TRANSFER_FINISHED" -> "notice.purchase.stock.update";
             default -> "notice.purchase.system.notice";
         };

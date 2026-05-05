@@ -8,7 +8,6 @@ import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
 import com.warehouse.service.SalesOrderService;
-import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,26 +22,29 @@ import java.util.Map;
 @Service
 public class SalesOrderServiceImpl implements SalesOrderService {
 
-    @Resource
-    private SalesOrderMapper salesOrderMapper;
+    private final SalesOrderMapper salesOrderMapper;
 
-    @Resource
-    private SalesOrderItemMapper salesOrderItemMapper;
+    private final SalesOrderItemMapper salesOrderItemMapper;
 
-    @Resource
-    private ProductMapper productMapper;
+    private final ProductMapper productMapper;
 
-    @Resource
-    private CustomerMapper customerMapper;
+    private final CustomerMapper customerMapper;
 
-    @Resource
-    private WarehouseMapper warehouseMapper;
+    private final WarehouseMapper warehouseMapper;
 
-    @Resource
-    private InventoryMapper inventoryMapper;
+    private final InventoryMapper inventoryMapper;
 
-    @Resource
-    private BusinessNotificationPublisher notificationPublisher;
+    private final BusinessNotificationPublisher notificationPublisher;
+
+    public SalesOrderServiceImpl(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper, ProductMapper productMapper, CustomerMapper customerMapper, WarehouseMapper warehouseMapper, InventoryMapper inventoryMapper, BusinessNotificationPublisher notificationPublisher) {
+        this.salesOrderMapper = salesOrderMapper;
+        this.salesOrderItemMapper = salesOrderItemMapper;
+        this.productMapper = productMapper;
+        this.customerMapper = customerMapper;
+        this.warehouseMapper = warehouseMapper;
+        this.inventoryMapper = inventoryMapper;
+        this.notificationPublisher = notificationPublisher;
+    }
 
     @Override
     public List<SalesOrder> list(String search,
@@ -121,7 +123,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             throw new BusinessException("销售单不存在");
         }
         if (!"PENDING".equals(oldOrder.getStatus()) && !"REJECTED".equals(oldOrder.getStatus())) {
-            throw new BusinessException("只有待审批或已驳回的销售单可以修改");
+            throw new BusinessException("只有待审核或已驳回的销售单可以修改");
         }
         if (oldOrder.getOutStatus() != null && !oldOrder.getOutStatus().isBlank() && !"NOT_OUT".equals(oldOrder.getOutStatus())) {
             throw new BusinessException("已申请或已出库的销售单不能修改");
@@ -157,7 +159,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             throw new BusinessException("销售单不存在");
         }
         if (!"PENDING".equals(order.getStatus())) {
-            throw new BusinessException("只有待审批销售单可以审核");
+            throw new BusinessException("只有待审核销售单可以审核");
         }
         if (!"APPROVED".equals(status) && !"REJECTED".equals(status)) {
             throw new BusinessException("审核状态只能是 APPROVED 或 REJECTED");
@@ -174,7 +176,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
             throw new BusinessException("销售单不存在");
         }
         if (!"PENDING".equals(order.getStatus()) && !"REJECTED".equals(order.getStatus()) && !"CANCELLED".equals(order.getStatus())) {
-            throw new BusinessException("已审批或已出库的销售单不能删除");
+            throw new BusinessException("已审核或已出库的销售单不能删除");
         }
         salesOrderMapper.delete(id);
     }

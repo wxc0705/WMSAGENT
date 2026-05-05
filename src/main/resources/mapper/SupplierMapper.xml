@@ -132,6 +132,12 @@
         )
     </insert>
 
+    <update id="updateSupplierCode">
+        UPDATE supplier
+        SET supplier_code = #{supplierCode}
+        WHERE id = #{id}
+    </update>
+
     <update id="update" parameterType="com.warehouse.entity.Supplier">
         UPDATE supplier
         SET supplier_code = #{supplierCode},

@@ -3,7 +3,7 @@ package com.warehouse.controller;
 import com.warehouse.common.Result;
 import com.warehouse.entity.Customer;
 import com.warehouse.service.CustomerService;
-import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -13,11 +13,14 @@ import java.util.List;
 @RequestMapping("/api/customer")
 public class CustomerController {
 
-    @Resource
-    private CustomerService customerService;
+    private final CustomerService customerService;
+
+    public CustomerController(CustomerService customerService) {
+        this.customerService = customerService;
+    }
 
     @GetMapping("/list")
-    public Result list(@RequestParam(required = false) String search,
+    public Result<List<Customer>> list(@RequestParam(required = false) String search,
                        @RequestParam(required = false) Integer status,
                        @RequestParam(required = false) String customerLevel,
                        @RequestParam(required = false) String activityStatus,
@@ -30,25 +33,25 @@ public class CustomerController {
     }
 
     @GetMapping("/get/{id}")
-    public Result get(@PathVariable Long id) {
+    public Result<Customer> get(@PathVariable Long id) {
         Customer customer = customerService.getById(id);
         return Result.success(customer);
     }
 
     @PostMapping("/add")
-    public Result add(@RequestBody Customer customer) {
+    public Result<Void> add(@Valid @RequestBody Customer customer) {
         customerService.add(customer);
         return Result.success();
     }
 
     @PostMapping("/update")
-    public Result update(@RequestBody Customer customer) {
+    public Result<Void> update(@Valid @RequestBody Customer customer) {
         customerService.update(customer);
         return Result.success();
     }
 
     @DeleteMapping("/delete/{id}")
-    public Result delete(@PathVariable Long id) {
+    public Result<Void> delete(@PathVariable Long id) {
         customerService.delete(id);
         return Result.success();
     }

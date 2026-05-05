@@ -3,7 +3,7 @@ package com.warehouse.controller;
 import com.warehouse.common.Result;
 import com.warehouse.entity.Supplier;
 import com.warehouse.service.SupplierService;
-import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -12,11 +12,14 @@ import java.util.List;
 @RequestMapping("/api/supplier")
 public class SupplierController {
 
-    @Resource
-    private SupplierService supplierService;
+    private final SupplierService supplierService;
+
+    public SupplierController(SupplierService supplierService) {
+        this.supplierService = supplierService;
+    }
 
     @GetMapping("/list")
-    public Result list(@RequestParam(required = false) String search,
+    public Result<List<Supplier>> list(@RequestParam(required = false) String search,
                        @RequestParam(required = false) Integer status,
                        @RequestParam(required = false) String supplierType,
                        @RequestParam(required = false) String supplierLevel,
@@ -28,25 +31,25 @@ public class SupplierController {
     }
 
     @GetMapping("/get/{id}")
-    public Result get(@PathVariable Long id) {
+    public Result<Supplier> get(@PathVariable Long id) {
         Supplier supplier = supplierService.getById(id);
         return Result.success(supplier);
     }
 
     @PostMapping("/add")
-    public Result add(@RequestBody Supplier supplier) {
+    public Result<Void> add(@Valid @RequestBody Supplier supplier) {
         supplierService.add(supplier);
         return Result.success();
     }
 
     @PostMapping("/update")
-    public Result update(@RequestBody Supplier supplier) {
+    public Result<Void> update(@Valid @RequestBody Supplier supplier) {
         supplierService.update(supplier);
         return Result.success();
     }
 
     @DeleteMapping("/delete/{id}")
-    public Result delete(@PathVariable Long id) {
+    public Result<Void> delete(@PathVariable Long id) {
         supplierService.delete(id);
         return Result.success();
     }

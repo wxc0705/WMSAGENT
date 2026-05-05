@@ -7,7 +7,6 @@ import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
 import com.warehouse.service.InventoryTransferService;
-import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,35 +17,38 @@ import java.util.*;
 @Service
 public class InventoryTransferServiceImpl implements InventoryTransferService {
 
-    @Resource
-    private InventoryTransferMapper inventoryTransferMapper;
+    private final InventoryTransferMapper inventoryTransferMapper;
 
-    @Resource
-    private InventoryTransferItemMapper inventoryTransferItemMapper;
+    private final InventoryTransferItemMapper inventoryTransferItemMapper;
 
-    @Resource
-    private InventoryMapper inventoryMapper;
+    private final InventoryMapper inventoryMapper;
 
-    @Resource
-    private InventoryFlowMapper inventoryFlowMapper;
+    private final InventoryFlowMapper inventoryFlowMapper;
 
-    @Resource
-    private ProductMapper productMapper;
+    private final ProductMapper productMapper;
 
-    @Resource
-    private WarehouseMapper warehouseMapper;
+    private final WarehouseMapper warehouseMapper;
 
-    @Resource
-    private LocationMapper locationMapper;
+    private final LocationMapper locationMapper;
 
-    @Resource
-    private SalesOrderMapper salesOrderMapper;
+    private final SalesOrderMapper salesOrderMapper;
 
-    @Resource
-    private SalesOrderItemMapper salesOrderItemMapper;
+    private final SalesOrderItemMapper salesOrderItemMapper;
 
-    @Resource
-    private BusinessNotificationPublisher notificationPublisher;
+    private final BusinessNotificationPublisher notificationPublisher;
+
+    public InventoryTransferServiceImpl(InventoryTransferMapper inventoryTransferMapper, InventoryTransferItemMapper inventoryTransferItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper, BusinessNotificationPublisher notificationPublisher) {
+        this.inventoryTransferMapper = inventoryTransferMapper;
+        this.inventoryTransferItemMapper = inventoryTransferItemMapper;
+        this.inventoryMapper = inventoryMapper;
+        this.inventoryFlowMapper = inventoryFlowMapper;
+        this.productMapper = productMapper;
+        this.warehouseMapper = warehouseMapper;
+        this.locationMapper = locationMapper;
+        this.salesOrderMapper = salesOrderMapper;
+        this.salesOrderItemMapper = salesOrderItemMapper;
+        this.notificationPublisher = notificationPublisher;
+    }
 
     @Override
     public List<InventoryTransfer> list(String search,
@@ -264,7 +266,7 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
             throw new BusinessException("调拨单不存在");
         }
         if (!"PENDING".equals(oldTransfer.getStatus())) {
-            throw new BusinessException("只有待处理调拨单可以修改");
+            throw new BusinessException("只有待执行调拨单可以修改");
         }
         if (items == null || items.isEmpty()) {
             throw new BusinessException("调拨明细不能为空");
@@ -299,7 +301,7 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
             throw new BusinessException("调拨单不存在");
         }
         if (!"PENDING".equals(transfer.getStatus()) && !"APPROVED".equals(transfer.getStatus())) {
-            throw new BusinessException("只有待处理或已审核调拨单可以执行");
+            throw new BusinessException("只有待执行或已审核调拨单可以执行");
         }
         if (inventoryTransferMapper.markExecuting(id) == 0) {
             throw new BusinessException("调拨单正在处理或状态已变化，请刷新后重试");
@@ -322,7 +324,7 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
     private void publishTransferCreated(InventoryTransfer transfer) {
         NotificationMessage message = new NotificationMessage();
         message.setType("TRANSFER_CREATED");
-        message.setTitle("新增库存调拨待处理");
+        message.setTitle("新增库存调拨待执行");
         message.setContent("调拨单 " + transfer.getTransferNo() + " 已创建，待仓库专员执行，数量 " + defaultZero(transfer.getTotalNum()));
         message.setLevel("warning");
         message.setBusinessType("TRANSFER");
@@ -337,7 +339,7 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
     private void publishSalesTransferRequested(InventoryTransfer transfer, SalesOrder salesOrder) {
         NotificationMessage message = new NotificationMessage();
         message.setType("TRANSFER_REQUESTED");
-        message.setTitle("销售缺货调拨待处理");
+        message.setTitle("销售缺货调拨待确认");
         message.setContent("销售单 " + salesOrder.getOrderNo() + " 目标仓库库存不足，已生成调拨单 "
                 + transfer.getTransferNo() + "，请确认调拨方案，数量 " + defaultZero(transfer.getTotalNum()));
         message.setLevel("warning");

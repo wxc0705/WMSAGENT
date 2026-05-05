@@ -4,7 +4,7 @@ import com.warehouse.common.Result;
 import com.warehouse.dto.ProductDTO;
 import com.warehouse.entity.Product;
 import com.warehouse.service.ProductService;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -13,8 +13,11 @@ import java.util.List;
 @RequestMapping("/api/product")
 public class ProductController {
 
-    @Autowired
-    private ProductService productService;
+    private final ProductService productService;
+
+    public ProductController(ProductService productService) {
+        this.productService = productService;
+    }
 
     @GetMapping("/list")
     public Result<List<Product>> list(@RequestParam(required = false) String search,
@@ -35,13 +38,13 @@ public class ProductController {
     }
 
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody ProductDTO productDTO) {
+    public Result<Void> add(@Valid @RequestBody ProductDTO productDTO) {
         productService.addProduct(productDTO);
         return Result.success();
     }
 
     @PostMapping("/update")
-    public Result<Void> update(@RequestBody ProductDTO productDTO) {
+    public Result<Void> update(@Valid @RequestBody ProductDTO productDTO) {
         productService.updateProduct(productDTO);
         return Result.success();
     }

@@ -8,7 +8,6 @@ import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
 import com.warehouse.service.PurchaseOrderService;
-import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,23 +19,26 @@ import java.util.List;
 @Service
 public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
-    @Resource
-    private PurchaseOrderMapper purchaseOrderMapper;
+    private final PurchaseOrderMapper purchaseOrderMapper;
 
-    @Resource
-    private PurchaseOrderItemMapper purchaseOrderItemMapper;
+    private final PurchaseOrderItemMapper purchaseOrderItemMapper;
 
-    @Resource
-    private ProductMapper productMapper;
+    private final ProductMapper productMapper;
 
-    @Resource
-    private SupplierMapper supplierMapper;
+    private final SupplierMapper supplierMapper;
 
-    @Resource
-    private WarehouseMapper warehouseMapper;
+    private final WarehouseMapper warehouseMapper;
 
-    @Resource
-    private BusinessNotificationPublisher notificationPublisher;
+    private final BusinessNotificationPublisher notificationPublisher;
+
+    public PurchaseOrderServiceImpl(PurchaseOrderMapper purchaseOrderMapper, PurchaseOrderItemMapper purchaseOrderItemMapper, ProductMapper productMapper, SupplierMapper supplierMapper, WarehouseMapper warehouseMapper, BusinessNotificationPublisher notificationPublisher) {
+        this.purchaseOrderMapper = purchaseOrderMapper;
+        this.purchaseOrderItemMapper = purchaseOrderItemMapper;
+        this.productMapper = productMapper;
+        this.supplierMapper = supplierMapper;
+        this.warehouseMapper = warehouseMapper;
+        this.notificationPublisher = notificationPublisher;
+    }
 
     @Override
     public List<PurchaseOrder> list(String search,
@@ -115,7 +117,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BusinessException("采购单不存在");
         }
         if (!"PENDING".equals(oldOrder.getStatus()) && !"REJECTED".equals(oldOrder.getStatus())) {
-            throw new BusinessException("只有待审批或已驳回的采购单可以修改");
+            throw new BusinessException("只有待审核或已驳回的采购单可以修改");
         }
         if (oldOrder.getInStatus() != null && !oldOrder.getInStatus().isBlank() && !"NOT_IN".equals(oldOrder.getInStatus())) {
             throw new BusinessException("已申请或已入库的采购单不能修改");
@@ -151,7 +153,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BusinessException("采购单不存在");
         }
         if (!"PENDING".equals(order.getStatus())) {
-            throw new BusinessException("只有待审批采购单可以审核");
+            throw new BusinessException("只有待审核采购单可以审核");
         }
         if (!"APPROVED".equals(status) && !"REJECTED".equals(status)) {
             throw new BusinessException("审核状态只能是 APPROVED 或 REJECTED");
@@ -168,7 +170,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BusinessException("采购单不存在");
         }
         if (!"PENDING".equals(order.getStatus()) && !"REJECTED".equals(order.getStatus()) && !"CANCELLED".equals(order.getStatus())) {
-            throw new BusinessException("已审批或已入库的采购单不能删除");
+            throw new BusinessException("已审核或已入库的采购单不能删除");
         }
         purchaseOrderMapper.delete(id);
     }
