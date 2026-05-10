@@ -1,0 +1,29 @@
+{
+  "mappings": {
+    "properties": {
+      "childChunkId": { "type": "keyword" },
+      "documentId": { "type": "long" },
+      "parentChunkId": { "type": "long" },
+      "parentChunkNo": { "type": "integer" },
+      "childChunkNo": { "type": "integer" },
+      "fileName": {
+        "type": "text",
+        "fields": {
+          "keyword": { "type": "keyword" }
+        }
+      },
+      "fileType": { "type": "keyword" },
+      "title": { "type": "text" },
+      "text": { "type": "text" },
+      "businessModule": { "type": "keyword" },
+      "docCategory": { "type": "keyword" },
+      "relatedTables": { "type": "keyword" },
+      "keywords": { "type": "keyword" },
+      "metadata": {
+        "type": "object",
+        "enabled": true
+      },
+      "createTime": { "type": "date" }
+    }
+  }
+}

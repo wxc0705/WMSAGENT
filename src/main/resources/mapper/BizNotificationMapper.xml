@@ -19,9 +19,7 @@
         #{targetRole},
         #{targetUserId},
         0,
-        NOW
-        (
-        )
+        NOW()
         )
     </insert>
 

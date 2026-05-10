@@ -87,6 +87,13 @@
             <version>${mybatis.version}</version>
         </dependency>
 
+        <!-- MySQL SQL Parser，用于 text-to-SQL 执行前的只读 AST 校验 -->
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>druid</artifactId>
+            <version>1.2.23</version>
+        </dependency>
+
         <!-- JWT -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>

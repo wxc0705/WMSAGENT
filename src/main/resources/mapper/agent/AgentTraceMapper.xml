@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.agent.mapper.AgentTraceMapper">
+
+    <insert id="insert" parameterType="com.warehouse.agent.entity.AgentTrace"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO agent_trace (
+            conversation_id,
+            user_id,
+            role,
+            original_question,
+            corrected_question,
+            route,
+            intent,
+            answer,
+            success,
+            error_message,
+            model_name,
+            start_time,
+            create_time,
+            update_time
+        )
+        VALUES (
+            #{conversationId},
+            #{userId},
+            #{role},
+            #{originalQuestion},
+            #{correctedQuestion},
+            #{route},
+            #{intent},
+            #{answer},
+            #{success},
+            #{errorMessage},
+            #{modelName},
+            NOW(),
+            NOW(),
+            NOW()
+        )
+    </insert>
+
+    <update id="updateCorrection">
+        UPDATE agent_trace
+        SET corrected_question = #{correctedQuestion},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateRoute">
+        UPDATE agent_trace
+        SET route = #{route},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="complete">
+        UPDATE agent_trace
+        SET intent = #{intent},
+            answer = #{answer},
+            success = #{success},
+            error_message = #{errorMessage},
+            end_time = NOW(),
+            duration_ms = #{durationMs},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <select id="findById" resultType="com.warehouse.agent.entity.AgentTrace">
+        SELECT *
+        FROM agent_trace
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectList" resultType="com.warehouse.agent.entity.AgentTrace">
+        SELECT *
+        FROM agent_trace
+        WHERE (#{admin} = TRUE OR user_id = #{userId})
+        <if test="route != null and route != ''">
+            AND route = #{route}
+        </if>
+        <if test="success != null">
+            AND success = #{success}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                original_question LIKE CONCAT('%', #{keyword}, '%')
+                OR corrected_question LIKE CONCAT('%', #{keyword}, '%')
+                OR answer LIKE CONCAT('%', #{keyword}, '%')
+                OR error_message LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

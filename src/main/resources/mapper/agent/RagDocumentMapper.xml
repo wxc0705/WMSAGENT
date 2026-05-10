@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.agent.mapper.RagDocumentMapper">
+
+    <insert id="insert" parameterType="com.warehouse.agent.entity.RagDocument"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO rag_document
+        (file_name, file_type, file_size, sha256, status, error_message,
+         parent_chunk_count, child_chunk_count, create_user, create_time, update_time)
+        VALUES
+        (#{fileName}, #{fileType}, #{fileSize}, #{sha256}, #{status}, #{errorMessage},
+         COALESCE(#{parentChunkCount}, 0), COALESCE(#{childChunkCount}, 0), #{createUser}, NOW(), NOW())
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE rag_document
+        SET status = #{status},
+            error_message = #{errorMessage},
+            parent_chunk_count = COALESCE(#{parentChunkCount}, parent_chunk_count),
+            child_chunk_count = COALESCE(#{childChunkCount}, child_chunk_count),
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+</mapper>

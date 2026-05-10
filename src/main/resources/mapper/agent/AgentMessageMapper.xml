@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.agent.mapper.AgentMessageMapper">
+
+    <insert id="insert" parameterType="com.warehouse.agent.entity.AgentMessage"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO agent_message (conversation_id, user_id, role, message_type, content, create_time)
+        VALUES (#{conversationId}, #{userId}, #{role}, #{messageType}, #{content}, NOW())
+    </insert>
+
+    <select id="selectRecent" resultType="com.warehouse.agent.entity.AgentMessage">
+        SELECT *
+        FROM (
+            SELECT *
+            FROM agent_message
+            WHERE conversation_id = #{conversationId}
+            ORDER BY create_time DESC, id DESC
+            LIMIT #{limit}
+        ) recent_message
+        ORDER BY recent_message.create_time ASC, recent_message.id ASC
+    </select>
+
+    <delete id="deleteByConversationId">
+        DELETE FROM agent_message
+        WHERE conversation_id = #{conversationId}
+    </delete>
+
+</mapper>

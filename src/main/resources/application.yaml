@@ -96,6 +96,7 @@ agent:
   # RAG 文档父子切片参数。
   chunk:
     parent-max-chars: ${AGENT_CHUNK_PARENT_MAX_CHARS}
+    parent-overlap-chars: ${AGENT_CHUNK_PARENT_OVERLAP_CHARS}
     child-max-chars: ${AGENT_CHUNK_CHILD_MAX_CHARS}
     child-overlap-chars: ${AGENT_CHUNK_CHILD_OVERLAP_CHARS}
 
@@ -122,15 +123,14 @@ agent:
     connect-timeout-ms: ${AGENT_EMBEDDING_CONNECT_TIMEOUT_MS}
     read-timeout-ms: ${AGENT_EMBEDDING_READ_TIMEOUT_MS}
 
-  # 本地重排序开关和权重。
+  # BGE-Reranker 语义重排序配置。
   rerank:
     enabled: ${AGENT_RERANK_ENABLED}
-    source-score-weight: ${AGENT_RERANK_SOURCE_SCORE_WEIGHT}
-    text-match-weight: ${AGENT_RERANK_TEXT_MATCH_WEIGHT}
-    title-match-weight: ${AGENT_RERANK_TITLE_MATCH_WEIGHT}
-    phrase-match-weight: ${AGENT_RERANK_PHRASE_MATCH_WEIGHT}
-    hybrid-source-weight: ${AGENT_RERANK_HYBRID_SOURCE_WEIGHT}
-    diversity-penalty: ${AGENT_RERANK_DIVERSITY_PENALTY}
+    url: ${AGENT_RERANK_URL}
+    model: ${AGENT_RERANK_MODEL}
+    max-docs: ${AGENT_RERANK_MAX_DOCS}
+    connect-timeout-ms: ${AGENT_RERANK_CONNECT_TIMEOUT_MS}
+    read-timeout-ms: ${AGENT_RERANK_READ_TIMEOUT_MS}
 
   # ReAct 最大轮数和 Observation 裁剪长度。
   react:

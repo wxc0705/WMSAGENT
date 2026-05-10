@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.agent.mapper.AgentConversationMapper">
+
+
+    <insert id="insert" parameterType="com.warehouse.agent.entity.AgentConversation"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO agent_conversation (user_id, title, summary, create_time, update_time)
+        VALUES (#{userId}, #{title}, #{summary}, NOW(), NOW())
+    </insert>
+
+    <select id="findById" resultType="com.warehouse.agent.entity.AgentConversation">
+        SELECT *
+        FROM agent_conversation
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateTitle">
+        UPDATE agent_conversation
+        SET title = #{title},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateSummary">
+        UPDATE agent_conversation
+        SET summary = #{summary},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="touch">
+        UPDATE agent_conversation
+        SET update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM agent_conversation
+        WHERE id = #{id}
+    </delete>
+
+</mapper>

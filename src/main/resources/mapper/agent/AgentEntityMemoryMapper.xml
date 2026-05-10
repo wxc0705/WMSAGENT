@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.agent.mapper.AgentEntityMemoryMapper">
+
+    <insert id="upsert" parameterType="com.warehouse.agent.entity.AgentEntityMemory">
+        INSERT INTO agent_entity_memory (
+            conversation_id,
+            user_id,
+            entity_type,
+            entity_key,
+            entity_name,
+            source_intent,
+            metadata_json,
+            last_mention_time,
+            create_time,
+            update_time
+        )
+        VALUES (
+            #{conversationId},
+            #{userId},
+            #{entityType},
+            #{entityKey},
+            #{entityName},
+            #{sourceIntent},
+            #{metadataJson},
+            NOW(),
+            NOW(),
+            NOW()
+        )
+        ON DUPLICATE KEY UPDATE
+            entity_name = VALUES(entity_name),
+            source_intent = VALUES(source_intent),
+            metadata_json = VALUES(metadata_json),
+            last_mention_time = NOW(),
+            update_time = NOW()
+    </insert>
+
+    <select id="selectRecent" resultType="com.warehouse.agent.entity.AgentEntityMemory">
+        SELECT *
+        FROM agent_entity_memory
+        WHERE conversation_id = #{conversationId}
+        ORDER BY last_mention_time DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <delete id="deleteByConversationId">
+        DELETE FROM agent_entity_memory
+        WHERE conversation_id = #{conversationId}
+    </delete>
+
+</mapper>

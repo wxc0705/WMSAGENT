@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.agent.mapper.RagParentChunkMapper">
+
+    <insert id="insert" parameterType="com.warehouse.agent.entity.RagParentChunk"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO rag_parent_chunk (document_id, chunk_no, title, content, token_estimate, create_time)
+        VALUES (#{documentId}, #{chunkNo}, #{title}, #{content}, #{tokenEstimate}, NOW())
+    </insert>
+
+    <select id="selectByIds" resultType="com.warehouse.agent.entity.RagParentChunk">
+        SELECT id,
+               document_id AS documentId,
+               chunk_no AS chunkNo,
+               title,
+               content,
+               token_estimate AS tokenEstimate,
+               create_time AS createTime
+        FROM rag_parent_chunk
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+</mapper>
