@@ -10,26 +10,41 @@ import java.util.Map;
 public final class TextEncodingSanitizer {
 
     private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
+    private static final Charset GB18030 = Charset.forName("GB18030");
+    private static final Charset GBK = Charset.forName("GBK");
     private static final String[] MOJIBAKE_MARKERS = {
             "\u00C3", "\u00C2", "\u00C4", "\u00C5", "\u00E6", "\u00E7", "\u00E8", "\u00E9",
-            "\u951F\u65A4\u62F7", "\u951F", "\u9207"
+            "\u951F\u65A4\u62F7", "\u951F", "\u9207",
+            "浣犳", "涓嶈", "鐢ㄦ埛", "妫€", "銆", "鈥", "閿€", "鍏ュ", "搴撳", "鏁版嵁"
     };
 
     private TextEncodingSanitizer() {
     }
 
     public static String repairIfMojibake(String value) {
-        if (value == null || value.isBlank() || !looksSuspicious(value)) {
+        if (value == null || value.isBlank()) {
             return value == null ? "" : value;
+        }
+        int bestSuspicion = suspicionScore(value);
+        if (bestSuspicion == 0) {
+            return value;
         }
         String best = value;
         int bestScore = qualityScore(value);
-        for (Charset sourceCharset : List.of(StandardCharsets.ISO_8859_1, WINDOWS_1252)) {
+        for (Charset sourceCharset : List.of(StandardCharsets.ISO_8859_1, WINDOWS_1252, GB18030, GBK)) {
             String candidate = decodeAsUtf8(value, sourceCharset);
             int score = qualityScore(candidate);
-            if (score > bestScore + 10) {
+            int suspicion = suspicionScore(candidate);
+            if (suspicion + 5 < bestSuspicion && hasCjk(candidate)) {
                 best = candidate;
                 bestScore = score;
+                bestSuspicion = suspicion;
+                continue;
+            }
+            if (suspicion <= bestSuspicion && score > bestScore + 10) {
+                best = candidate;
+                bestScore = score;
+                bestSuspicion = suspicion;
             }
         }
         return best;
@@ -128,18 +143,29 @@ public final class TextEncodingSanitizer {
         if (value == null || value.isBlank()) {
             return false;
         }
+        return suspicionScore(value) > 0;
+    }
+
+    private static int suspicionScore(String value) {
+        if (value == null || value.isBlank()) {
+            return 0;
+        }
+        int score = 0;
         for (String marker : MOJIBAKE_MARKERS) {
             if (value.contains(marker)) {
-                return true;
+                score += count(value, marker) * 50;
             }
         }
         for (int i = 0; i < value.length(); i++) {
             char ch = value.charAt(i);
             if (ch == '\uFFFD' || (ch >= 0x80 && ch <= 0x9F)) {
-                return true;
+                score += 100;
+            }
+            if (Character.isISOControl(ch) && ch != '\n' && ch != '\r' && ch != '\t') {
+                score += 20;
             }
         }
-        return false;
+        return score;
     }
 
     private static int qualityScore(String value) {
@@ -169,6 +195,18 @@ public final class TextEncodingSanitizer {
         return (ch >= '\u4E00' && ch <= '\u9FFF')
                 || (ch >= '\u3400' && ch <= '\u4DBF')
                 || (ch >= '\uF900' && ch <= '\uFAFF');
+    }
+
+    private static boolean hasCjk(String value) {
+        if (value == null || value.isBlank()) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            if (isCjk(value.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int count(String text, String pattern) {

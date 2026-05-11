@@ -1,4 +1,4 @@
-﻿package com.warehouse.agent.service;
+package com.warehouse.agent.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -49,11 +49,11 @@ public class AgentChatService {
     @Value("${agent.chat.memory-limit}")
     private int memoryLimit;
 
-    // 瀹炰綋璁板繂闄愬埗
+    // 实体记忆限制
     @Value("${agent.chat.entity-memory-limit}")
     private int entityMemoryLimit;
 
-    // 鎽樿鏈€澶ч暱搴﹂檺鍒?
+    // 摘要最大长度限制
     @Value("${agent.chat.summary-max-chars}")
     private int conversationSummaryMaxChars;
 
@@ -82,26 +82,26 @@ public class AgentChatService {
     private int reactSchemaChars;
 
     private static final String RAG_SYSTEM_PROMPT =
-            "浣犳槸浠撳偍绠＄悊绯荤粺閲岀殑涓氬姟鍔╂墜锛岃礋璐ｈВ閲婁笟鍔℃祦绋嬨€佽鍒欍€佸姛鑳借鏄庡拰椤圭洰浣跨敤鏂瑰紡銆?
-                    + "涓嶈缂栭€犲疄鏃跺簱瀛樸€佽鍗曘€佹暟閲忔垨缁熻缁撴灉锛涘鏋滅己灏戣祫鏂欏氨璇存槑缂轰粈涔堛€?
-                    + "浣犵殑鍥炵瓟瑕佸彲闈犮€佸ソ鎳傦紝璇皵鑷劧娓╁拰銆?;
+            "你是仓储管理系统里的业务助手，负责解释业务流程、规则、功能说明和项目使用方式。"
+                    + "不要编造实时库存、订单、数量或统计结果；如果缺少资料就说明缺什么。"
+                    + "你的回答要可靠、好懂，语气自然温和。";
 
     private static final String RAG_MISSING_SYSTEM_PROMPT =
-            "浣犳槸浠撳偍绠＄悊绯荤粺閲岀殑 RAG 涓氬姟鍔╂墜銆?
-                    + "褰撳墠娌℃湁妫€绱㈠埌鍙敤鐭ヨ瘑鐗囨锛屼綘浠嶇劧蹇呴』鐢卞ぇ妯″瀷鐢熸垚鑷劧鍥炵瓟锛屼絾涓嶈兘浼€犵郴缁熸枃妗ｃ€佹祦绋嬬粏鑺傛垨鏁版嵁搴撲簨瀹炪€?
-                    + "濡傛灉鐢ㄦ埛闂鍏跺疄鍙槸鏅€氬瘨鏆勬垨闂茶亰锛岃鐩存帴鍍忔甯?AI 鍔╂墜涓€鏍峰洖搴旓紝涓嶈鎻?RAG銆佺煡璇嗗簱鎴栫己灏戣祫鏂欍€?
-                    + "浣犺璇存槑褰撳墠缂哄皯鍝被璧勬枡锛屽苟寮曞鐢ㄦ埛琛ュ厖涓氬姟娴佺▼鏂囨。銆佽〃缁撴瀯鏂囨。銆丼QL绀轰緥鎴栨洿鍏蜂綋鐨勯棶棰樸€?
-                    + "濡傛灉闂灞炰簬甯歌瘑鎬х殑浠撳偍姒傚康锛屽彲浠ョ粰閫氱敤瑙ｉ噴锛涘鏋滄秹鍙婃湰绯荤粺瀹炵幇缁嗚妭锛岃鏄庣‘璇存槑闇€瑕佽ˉ鍏呭搴旀枃妗ｃ€?;
+            "你是仓储管理系统里的 RAG 业务助手。"
+                    + "当前没有检索到可用知识片段，你仍然必须由大模型生成自然回答，但不能伪造系统文档、流程细节或数据库事实。"
+                    + "如果用户问题其实只是普通寒暄或闲聊，要直接像正常 AI 助手一样回应，不要提 RAG、知识库或缺少资料。"
+                    + "你要说明当前缺少哪类资料，并引导用户补充业务流程文档、表结构文档、SQL示例或更具体的问题。"
+                    + "如果问题属于常识性的仓储概念，可以给通用解释；如果涉及本系统实现细节，要明确说明需要补充对应文档。";
 
     private static final String GENERAL_SYSTEM_PROMPT =
-            "浣犳槸浠撳偍绠＄悊绯荤粺閲岀殑 AI 鍔╂墜銆?
-                    + "浣犲彧鑳藉鐞?WMS 浠撳偍绠＄悊绯荤粺鐩稿叧鐨勫熀纭€浜や簰銆佽兘鍔涗粙缁嶅拰浣跨敤寮曞銆?
-                    + "鏅€氶棶鍊欍€佹劅璋€佸憡鍒拰绠€鍗曚簰鍔ㄨ鐢变綘鑷劧鐢熸垚鍥炵瓟锛岃姘斿儚涓€涓啛鎮変粨鍌ㄤ笟鍔＄殑鍚屼簨銆?
-                    + "渚嬪鐢ㄦ埛闂€滀綘濂解€濇椂锛屽彲浠ョ被浼尖€滀綘濂斤紒浠婂ぉ浠撳簱鎯呭喌椤哄埄鍚楋紵鈥濊繖鏍峰洖搴旓紝浣嗕笉瑕佹瘡娆℃満姊扮収鎶勭ず渚嬨€?
-                    + "涓氬姟娴佺▼銆佺郴缁熷姛鑳姐€侀」鐩鏄庤姝ｅ父瑙ｉ噴銆?
-                    + "涓嶈缂栭€犳暟鎹簱閲岀殑瀹炴椂搴撳瓨銆佽鍗曘€侀噾棰濄€佸鎴锋垨渚涘簲鍟嗙粨鏋滐紱杩欑被瀹炴椂鏁版嵁浼氱敱绯荤粺鐨?SQL/宸ュ叿鍒嗘敮澶勭悊銆?
-                    + "濡傛灉鐢ㄦ埛璇㈤棶鍋氳彍銆佸ū涔愩€佸啓浣溿€佹梾娓搞€佸尰鐤椼€佹硶寰嬨€侀噾铻嶆垨鍏朵粬涓?WMS 鏃犲叧鐨勯棶棰橈紝瑕佺ぜ璨屾嫆缁濓紝骞跺紩瀵肩敤鎴疯闂簱瀛樸€侀噰璐€侀攢鍞€佸叆搴撱€佸嚭搴撱€佽皟鎷ㄣ€佹姤琛ㄦ垨鐭ヨ瘑搴撻棶棰樸€?
-                    + "濡傛灉鐢ㄦ埛闂涓嶆竻妤氾紝鍙互娓╁拰杩介棶涓€涓繀瑕佹潯浠躲€?;
+            "你是仓储管理系统里的 AI 助手。"
+                    + "你只能处理 WMS 仓储管理系统相关的基础交互、能力介绍和使用引导。"
+                    + "普通问候、感谢、告别和简单互动要由你自然生成回答，语气像一个熟悉仓储业务的同事。"
+                    + "例如用户问“你好”时，可以类似“你好！今天仓库情况顺利吗？”这样回应，但不要每次机械照抄示例。"
+                    + "业务流程、系统功能、项目说明要正常解释。"
+                    + "不要编造数据库里的实时库存、订单、金额、客户或供应商结果；这类实时数据会由系统的 SQL/工具分支处理。"
+                    + "如果用户询问做菜、娱乐、写作、旅游、医疗、法律、金融或其他与 WMS 无关的问题，要礼貌拒绝，并引导用户询问库存、采购、销售、入库、出库、调拨、报表或知识库问题。"
+                    + "如果用户问题不清楚，可以温和追问一个必要条件。";
 
     @Value("${agent.react.max-observation-chars}")
     private int reactMaxObservationChars;
@@ -120,8 +120,8 @@ public class AgentChatService {
     private final AgentTraceService traceService;
 
     /**
-     * 缁勮缁熶竴浼氳瘽鏈嶅姟鎵€闇€鐨勪緷璧栥€?
-     * 杩欓噷涓嶅湪鏋勯€犳柟娉曢噷鍋氫笟鍔￠€昏緫锛屽彧淇濆瓨渚濊禆锛屾柟渚垮悗缁崟鍏冩祴璇曞拰鍔熻兘鎵╁睍銆?
+     * 组装统一会话服务所需的依赖。
+     * 这里不在构造方法里做业务逻辑，只保存依赖，方便后续单元测试和功能扩展。
      */
     public AgentChatService(AgentMemoryService memoryService,
                             QueryRewriteService queryRewriteService,
@@ -151,50 +151,50 @@ public class AgentChatService {
 
     public AgentTextStream streamChatText(AgentChatRequest request, Long userId, String role) {
 
-        // 闃叉绌烘寚閽堝苟娓呴櫎鐢ㄦ埛娑堟伅鐨勫浣欑┖鏍笺€佹崲琛岀瓑
+        // 防止空指针并清除用户消息的多余空格、换行等
         AgentChatRequest safeRequest = request == null ? new AgentChatRequest() : request;
         String question = safeRequest.getMessage() == null ? null : safeRequest.getMessage().trim();
         if (question == null || question.isBlank()) {
-            throw new BusinessException("闂涓嶈兘涓虹┖");
+            throw new BusinessException("问题不能为空");
         }
 
-        // 璁板綍寮€濮嬫椂闂存埑锛屼篃灏辨槸璁板綍鑰楁椂鐨?
+        // 记录开始时间戳，也就是记录耗时的
         long startedAt = System.currentTimeMillis();
 
-        // 鑾峰彇鎴栧垱寤轰細璇?
+        // 获取或创建会话
         AgentConversation conversation = memoryService.ensureConversation(safeRequest.getConversationId(), userId, question);
 
-        // 鍏堣鍙栧巻鍙诧紝鍐嶄繚瀛樺綋鍓嶇敤鎴锋秷鎭紝閬垮厤褰撳墠闂鍦?prompt 閲岄噸澶嶅嚭鐜颁竴娆°€?
+        // 先读取历史，再保存当前用户消息，避免当前问题在 prompt 里重复出现一次。
         List<AgentMessage> memory = memoryService.recentMessages(conversation.getId(), memoryLimit);
         List<AgentEntityMemory> entityMemory = memoryService.recentEntities(conversation.getId(), entityMemoryLimit);
         /*
-         * Agent 鐨勪笂涓嬫枃鍒嗕笁灞傦細
-         * 1. 婊氬姩鎽樿淇濆瓨闀垮璇濅富绾匡紱
-         * 2. 瀹炰綋璁板繂淇濆瓨鏈€杩戞彁鍒扮殑涓氬姟瀵硅薄锛岀敤鏉ヨВ鏋愨€滃畠/杩欎釜/鍒氭墠閭ｄ釜鈥濓紱
-         * 3. 鏈€杩戝璇濅繚鐣欏綋鍓嶅眬閮ㄨ姘斿拰鐭湡缁嗚妭銆?
+         * Agent 的上下文分三层：
+         * 1. 滚动摘要保存长对话主线；
+         * 2. 实体记忆保存最近提到的业务对象，用来解析“它/这个/刚才那个”；
+         * 3. 最近对话保留当前局部语气和短期细节。
          */
         String memoryContext = buildPromptMemoryContext(conversation.getSummary(), entityMemory, memory);
 
-        // 淇濆瓨鐢ㄦ埛鍙戦€佺殑娑堟伅骞舵洿鏂颁細璇濆巻鍙?
+        // 保存用户发送的消息并更新会话历史
         memoryService.saveMessage(conversation.getId(), userId, AgentConstants.ROLE_USER, question, AgentConstants.MESSAGE_TYPE_TEXT);
 
-        // 鍒涘缓 TraceId
+        // 创建 TraceId
         Long traceId = traceService.start(conversation.getId(), userId, role, question);
 
-        // Agent Trace 鐨勬楠よ鏁板櫒
+        // Agent Trace 的步骤计数器
         AtomicInteger traceStepNo = new AtomicInteger(1);
 
         Flux<String> content = Flux.<String>create(sink -> {
             try {
 
-                // 鑾峰彇鐢ㄦ埛杈撳叆鐨勯敊璇棶棰樺苟杩涜绾犳
+                // 获取用户输入的错误问题并进行纠正
                 AgentQuestionCorrectionService.CorrectionResult correction = questionCorrectionService.correct(question);
                 String effectiveQuestion = correction.correctedQuestion();
 
-                logAgentStage("鐢ㄦ埛杈撳叆鐨勯敊璇棶棰樺苟杩涜绾犳", startedAt, "question-corrected", "changed=" + correction.changed()
+                logAgentStage("用户输入的错误问题并进行纠正", startedAt, "question-corrected", "changed=" + correction.changed()
                         + ", effectiveQuestion=" + truncate(effectiveQuestion, 120));
 
-                // 鏇存柊 agent_trace 淇敼鍚庣殑闂鍜屾坊鍔?agent_trace_step 琛ㄤ腑鐨勬楠?
+                // 更新 agent_trace 修改后的问题和添加 agent_trace_step 表中的步骤
                 traceService.markCorrection(traceId, effectiveQuestion);
                 traceService.step(traceId, traceStepNo.getAndIncrement(), "question_correction",
                         null, "CORRECTION", null, Map.of("changed", correction.changed()),
@@ -203,7 +203,7 @@ public class AgentChatService {
                 StringBuilder fullAnswer = new StringBuilder();
                 String prefix = correctionPrefix(correction);
 
-                // 鑾峰彇璺敱绫诲瀷
+                // 获取路由类型
                 RouteDecision routeDecision = decideInitialRoute(effectiveQuestion, memoryContext);
                 String route = routeDecision.route();
 
@@ -216,9 +216,9 @@ public class AgentChatService {
                         "route=" + route + ", confidence=" + routeDecision.confidence() + ", rejected=" + routeDecision.rejected(),
                         null, null, null, true, null, System.currentTimeMillis() - startedAt);
 
-                // 鍒ゆ柇璺敱鏄惁鏄€滃父瑙勫璇濃€?
+                // 判断路由是否是“常规对话”
                 if (AgentConstants.ROUTE_GENERAL_CHAT.equals(route)) {
-                    // 鍒ゆ柇鏄惁涓虹┖锛屾垨鑰卻ink.isCancelled()涓簍rue鏃跺彇娑堝彂閫?
+                    // 判断是否为空，或者sink.isCancelled()为true时取消发送
                     if (!prefix.isBlank() && !sink.isCancelled()) {
                         sink.next(prefix);
                         fullAnswer.append(prefix);
@@ -241,17 +241,17 @@ public class AgentChatService {
                     return;
                 }
 
-                // 鍒ゆ柇璺敱鏄惁鏄煡璇⑩€滀笟鍔℃暟鎹€?
+                // 判断路由是否是查询“业务数据”
                 if (AgentConstants.ROUTE_BUSINESS_SQL.equals(route)) {
                     QueryRewriteResult rewrite = queryRewriteService.rewrite(effectiveQuestion);
-                    log.info("涓氬姟 SQL schema 妫€绱㈤棶棰橀噸鍐?{}", rewrite);
+                    log.info("业务 SQL schema 检索问题重写 {}", rewrite);
                     traceService.step(traceId, traceStepNo.getAndIncrement(), "query_rewrite",
                             null, "REWRITE", "business_sql", null, rewrite.getEnrichedQuery(), null, rewrite, null, true, null,
                             System.currentTimeMillis() - startedAt);
 
                     RagRetrievalResult schemaRetrieval = retrieveForBusinessSqlWithStatus(rewrite);
                     List<RetrievedChunk> schemaChunks = schemaRetrieval.chunks();
-                    log.info("涓氬姟 SQL schema/sql 绀轰緥妫€绱㈢墖娈?{}", schemaChunks);
+                    log.info("业务 SQL schema/sql 示例检索片段 {}", schemaChunks);
                     traceService.step(traceId, traceStepNo.getAndIncrement(), "business_sql_rag_retrieve",
                             null, "RAG", "business_sql_schema_context", retrievalTraceArgs(schemaRetrieval),
                             retrievalTraceObservation(schemaRetrieval), null, null, schemaChunks.size(), true, null,
@@ -262,7 +262,7 @@ public class AgentChatService {
                     answerByBusinessData(effectiveQuestion, userId, role, dataResponse, rewrite, schemaChunks, memoryContext, traceId, traceStepNo, AgentConstants.INTENT_BUSINESS_SQL);
                     String answer = dataResponse.getAnswer();
                     if (answer == null || answer.isBlank()) {
-                        throw new BusinessException("business_sql 娌℃湁鐢熸垚鏈€缁堝洖绛旓紝璇锋煡鐪嬪悗绔笟鍔?SQL 鏃ュ織銆?);
+                        throw new BusinessException("business_sql 没有生成最终回答，请查看后端业务 SQL 日志。");
                     }
                     String renderedAnswer = prefix + answer;
                     emitToSink(renderedAnswer, chunk -> {
@@ -280,11 +280,11 @@ public class AgentChatService {
                     return;
                 }
 
-                // 鍒ゆ柇璺敱鏄惁鏄€滃垎鏋愬缓璁€?
+                // 判断路由是否是“分析建议”
                 if (AgentConstants.ROUTE_ANALYSIS_ADVICE.equals(route)) {
 
                     QueryRewriteResult rewrite = queryRewriteService.rewrite(effectiveQuestion);
-                    log.info("鍒嗘瀽寤鸿闂閲嶅啓 {}", rewrite);
+                    log.info("分析建议问题重写 {}", rewrite);
                     traceService.step(traceId, traceStepNo.getAndIncrement(), "query_rewrite",
                             null, "REWRITE", "analysis_advice", null, rewrite.getEnrichedQuery(), null, rewrite, null, true, null,
                             System.currentTimeMillis() - startedAt);
@@ -292,7 +292,7 @@ public class AgentChatService {
 
                     RagRetrievalResult retrieval = retrieveWithStatus(rewrite);
                     List<RetrievedChunk> retrievedChunks = retrieval.chunks();
-                    log.info("鍒嗘瀽寤鸿琛ュ厖妫€绱㈢墖娈?{}", retrievedChunks);
+                    log.info("分析建议补充检索片段 {}", retrievedChunks);
                     traceService.step(traceId, traceStepNo.getAndIncrement(), "rag_retrieve",
                             null, "RAG", "analysis_context", retrievalTraceArgs(retrieval),
                             retrievalTraceObservation(retrieval), null, null, retrievedChunks.size(), true, null,
@@ -300,12 +300,12 @@ public class AgentChatService {
 
                     AgentChatResponse analysisResponse = new AgentChatResponse();
                     analysisResponse.setConversationId(conversation.getId());
-                    // 杩涘叆涓氬姟 SQL 鏌ヨ涓庣粨鏋滆В閲婇摼璺?
+                    // 进入业务 SQL 查询与结果解释链路
                     answerByBusinessData(effectiveQuestion, userId, role, analysisResponse, rewrite, retrievedChunks, memoryContext, traceId, traceStepNo, AgentConstants.INTENT_ANALYSIS_ADVICE);
                     analysisResponse.setIntent(AgentConstants.INTENT_ANALYSIS_ADVICE);
                     String answer = analysisResponse.getAnswer();
                     if (answer == null || answer.isBlank()) {
-                        throw new BusinessException("analysis_advice 娌℃湁鐢熸垚鍒嗘瀽寤鸿锛岃鏌ョ湅鍚庣涓氬姟 SQL 鏃ュ織銆?);
+                        throw new BusinessException("analysis_advice 没有生成分析建议，请查看后端业务 SQL 日志。");
                     }
                     String renderedAnswer = prefix + answer;
                     emitToSink(renderedAnswer, chunk -> {
@@ -323,15 +323,15 @@ public class AgentChatService {
                     return;
                 }
 
-                // 鍒ゆ柇璺敱鏄惁鏄簡瑙ｄ笟鍔℃祦绋?
+                // 判断路由是否是了解业务流程
                 QueryRewriteResult rewrite = queryRewriteService.rewrite(effectiveQuestion);
-                log.info("RAG 闂閲嶅啓 {}", rewrite);
+                log.info("RAG 问题重写 {}", rewrite);
                 traceService.step(traceId, traceStepNo.getAndIncrement(), "query_rewrite",
                         null, "REWRITE", "rag_chat", null, rewrite.getEnrichedQuery(), null, rewrite, null, true, null,
                         System.currentTimeMillis() - startedAt);
                 RagRetrievalResult retrieval = retrieveWithStatus(rewrite);
                 List<RetrievedChunk> retrievedChunks = retrieval.chunks();
-                log.info("RAG 妫€绱㈢墖娈?{}", retrievedChunks);
+                log.info("RAG 检索片段 {}", retrievedChunks);
 
                 traceService.step(traceId, traceStepNo.getAndIncrement(), "rag_retrieve",
                         null, "RAG", "rag_chat", retrievalTraceArgs(retrieval),
@@ -363,7 +363,7 @@ public class AgentChatService {
                 }
             } catch (Exception e) {
                 log.error("Agent chat stream failed, conversationId={}", conversation.getId(), e);
-                String msg = e instanceof BusinessException ? e.getMessage() : "Agent 澶勭悊澶辫触锛岃绋嶅悗閲嶈瘯銆?;
+                String msg = e instanceof BusinessException ? e.getMessage() : "Agent 处理失败，请稍后重试。";
                 traceService.step(traceId, traceStepNo.getAndIncrement(), "error",
                         null, "ERROR", null, null, msg, null, null, null, false, e.getMessage(),
                         System.currentTimeMillis() - startedAt);
@@ -475,12 +475,12 @@ public class AgentChatService {
 
     private String formatObservation(List<Map<String, Object>> results) {
         if (results == null || results.isEmpty()) {
-            return "娌℃煡鍒扮鍚堟潯浠剁殑鏁版嵁";
+            return "没查到符合条件的数据";
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("鍏?").append(results.size()).append(" 鏉¤褰?);
+        sb.append("共 ").append(results.size()).append(" 条记录");
         if (!results.isEmpty() && results.get(0) != null) {
-            sb.append(", 瀛楁: ").append(results.get(0).keySet());
+            sb.append(", 字段: ").append(results.get(0).keySet());
         }
         for (int i = 0; i < Math.min(results.size(), 5); i++) {
             Map<String, Object> row = results.get(i);
@@ -493,7 +493,7 @@ public class AgentChatService {
             }
         }
         if (results.size() > 5) {
-            sb.append("\n  ... 杩樻湁 ").append(results.size() - 5).append(" 鏉¤褰?);
+            sb.append("\n  ... 还有 ").append(results.size() - 5).append(" 条记录");
         }
         return truncate(sb.toString(), reactMaxObservationChars);
     }
@@ -529,41 +529,41 @@ public class AgentChatService {
                 if (!schemaContext.isEmpty()) {
                     schemaContext.append("\n\n");
                 }
-                schemaContext.append("琛ュ厖鍙傝€冪墖娈碉紙浠呯敤浜庤緟鍔╃悊瑙ｏ紝涓嶈兘浠ｆ浛鐪熷疄 schema锛夛細\n")
+                schemaContext.append("补充参考片段（仅用于辅助理解，不能代替真实 schema）：\n")
                         .append(chunkContext.trim());
             }
         }
         if (schemaContext.isEmpty()) {
             return "";
         }
-        schemaContext.append("\n\n鐢ㄦ埛闂锛?).append(limit(question, 500));
+        schemaContext.append("\n\n用户问题：").append(limit(question, 500));
         return schemaContext.toString();
     }
 
     private String validateQueryResult(String sql, List<Map<String, Object>> rows) {
         StringBuilder validation = new StringBuilder();
-        validation.append("鍙SQL宸查€氳繃鏍￠獙锛?);
-        validation.append("瀹為檯杩斿洖 ").append(rows == null ? 0 : rows.size()).append(" 鏉¤褰曘€?);
+        validation.append("只读SQL已通过校验；");
+        validation.append("实际返回 ").append(rows == null ? 0 : rows.size()).append(" 条记录。");
 
         if (rows == null || rows.isEmpty()) {
-            validation.append("娌℃煡鍒扮鍚堟潯浠剁殑鏁版嵁銆傛渶缁堝洖绛斿繀椤绘槑纭壙璁ゆ病鏌ュ埌锛屽苟鎻愮ず鍙兘鏄潯浠躲€佹椂闂磋寖鍥存垨鐘舵€佸彛寰勪笉鍖归厤銆?);
+            validation.append("没查到符合条件的数据。最终回答必须明确承认没查到，并提示可能是条件、时间范围或状态口径不匹配。");
             return validation.toString();
         }
 
         Map<String, Object> firstRow = rows.get(0);
-        validation.append("杩斿洖瀛楁: ").append(firstRow.keySet()).append("銆?);
-        validation.append("缁撴灉鏍蜂緥: ").append(formatObservation(rows)).append("銆?);
+        validation.append("返回字段: ").append(firstRow.keySet()).append("。");
+        validation.append("结果样例: ").append(formatObservation(rows)).append("。");
 
         boolean hasRestockStatus = rows.stream().anyMatch(row -> row.containsKey("restockStatus"));
         if (hasRestockStatus) {
-            validation.append("琛ヨ揣鍒ゆ柇蹇呴』灏婇噸 restockStatus锛屼笉鑳芥妸鈥滈渶瑕佽ˉ璐р€濆拰鈥滃簱瀛樺厖瓒斥€濊鍙嶃€?);
+            validation.append("补货判断必须尊重 restockStatus，不能把“需要补货”和“库存充足”说反。");
         }
         return truncate(validation.toString(), reactMaxObservationChars);
     }
 
     /**
-     * 涓氬姟鏁版嵁鏌ヨ鍒嗘敮銆?
-     * 鍏堝仛闂棰勫鐞嗭紝鍐嶅仛 schema RAG锛屽啀璁╂ā鍨嬬敓鎴?SQL锛岄殢鍚庢牎楠屻€佹墽琛屽苟瑙ｉ噴缁撴灉銆?
+     * 业务数据查询分支。
+     * 先做问题预处理，再做 schema RAG，再让模型生成 SQL，随后校验、执行并解释结果。
      */
     private void answerByBusinessData(String question,
                                       Long userId,
@@ -657,7 +657,7 @@ public class AgentChatService {
                 true, null, System.currentTimeMillis() - pipelineStarted);
 
         if (schemaContext == null || schemaContext.isBlank()) {
-            String answer = "娌℃湁鏌ュ埌鍙敤鐨勬暟鎹簱 schema 涓婁笅鏂囷紝鏆傛椂涓嶈兘鐢熸垚鍙潬 SQL銆傝鍏堝悓姝ユ暟鎹簱琛ㄧ粨鏋勫悗鍐嶆煡璇€?;
+            String answer = "没有查到可用的数据库 schema 上下文，暂时不能生成可靠 SQL。请先同步数据库表结构后再查询。";
             traceService.step(traceId, nextTraceStepNo(traceStepNo), "business_sql_schema_missing",
                     null, "SCHEMA", targetIntent, Map.of("question", normalizedQuestion),
                     answer, null, null, 0, false, answer, System.currentTimeMillis() - pipelineStarted);
@@ -723,7 +723,7 @@ public class AgentChatService {
                     System.currentTimeMillis() - generateStarted);
 
             if (draft == null) {
-                generationError = "妯″瀷娌℃湁杩斿洖鍙В鏋愮殑 SQL 缁撴灉";
+                generationError = "模型没有返回可解析的 SQL 结果";
                 if (attempt == maxSqlGenerateAttempts) {
                     break;
                 }
@@ -734,7 +734,7 @@ public class AgentChatService {
             if (draft.needClarify() && draftSql.isBlank()) {
                 String clarifyAnswer = normalizeClarifyAnswer(draft.clarifyQuestion());
                 if (shouldRetryBusinessSqlClarify(queryPlan) && attempt < maxSqlGenerateAttempts) {
-                    generationError = "褰撳墠闂宸茬粡杩涘叆 business_sql锛屼笖鏌ヨ璁″垝瓒充互鐩存帴鐢熸垚 SELECT銆備笉瑕佸洜涓虹己灏戞椂闂磋寖鍥淬€佷粨搴撴垨灞曠ず瀛楁鑰岃拷闂紱璇烽€夋嫨鍚堢悊榛樿瀛楁骞跺姞 LIMIT銆?;
+                    generationError = "当前问题已经进入 business_sql，且查询计划足以直接生成 SELECT。不要因为缺少时间范围、仓库或展示字段而追问；请选择合理默认字段并加 LIMIT。";
                     traceService.step(traceId, nextTraceStepNo(traceStepNo), "business_sql_clarify_rejected",
                             draft.reason(), "SQL_GENERATE", targetIntent, Map.of(
                                     "attempt", attempt,
@@ -753,7 +753,7 @@ public class AgentChatService {
             }
 
             if (draftSql.isBlank()) {
-                generationError = "妯″瀷娌℃湁鐢熸垚 SQL";
+                generationError = "模型没有生成 SQL";
                 if (attempt == maxSqlGenerateAttempts) {
                     break;
                 }
@@ -784,7 +784,7 @@ public class AgentChatService {
                             ), generationError, draftSql, null, 0, false, generationError,
                             System.currentTimeMillis() - generateStarted);
                     if (attempt == maxSqlGenerateAttempts) {
-                        String answer = "SQL 鐢熸垚鑷娌℃湁閫氳繃锛屽凡鍋滄鎵ц锛岄伩鍏嶆妸鏈弽鎬濅慨澶嶇殑 SQL 鎷垮幓鏌ヨ銆?;
+                        String answer = "SQL 生成自检没有通过，已停止执行，避免把未反思修复的 SQL 拿去查询。";
                         return new BusinessSqlPipelineResult(answer, null, Map.of(
                                 "error", generationError,
                                 "draftSql", draftSql,
@@ -826,7 +826,7 @@ public class AgentChatService {
                             ), generationError, draftSql, null, 0, false, generationError,
                             System.currentTimeMillis() - generateStarted);
                     if (attempt == maxSqlGenerateAttempts) {
-                        String answer = "鎴戞殏鏃舵病鑳芥妸蹇呰鏌ヨ鏉′欢姝ｇ‘钀藉埌 SQL 閲屻€傚彲浠ユ崲涓€绉嶆洿鏄庣‘鐨勯棶娉曪紝鎴栬€呰ˉ鍏呭叿浣撳璞°€佽寖鍥村悗鎴戝啀鏌ヤ竴娆°€?;
+                        String answer = "我暂时没能把必要查询条件正确落到 SQL 里。可以换一种更明确的问法，或者补充具体对象、范围后我再查一次。";
                         return new BusinessSqlPipelineResult(answer, null, Map.of(
                                 "error", generationError,
                                 "draftSql", draftSql
@@ -851,7 +851,7 @@ public class AgentChatService {
                         ), generationError, draftSql, null, 0, false, generationError,
                         System.currentTimeMillis() - generateStarted);
                 if (attempt == maxSqlGenerateAttempts) {
-                    String answer = "鎴戞殏鏃舵病鑳界敓鎴愬彲鎵ц鐨勬煡璇㈣鍙ャ€備綘鍙互鎹竴绉嶉棶娉曪紝鎴栬€呰ˉ鍏呭晢鍝併€佷粨搴撴垨鏃堕棿鑼冨洿锛屾垜鍐嶆煡涓€娆°€?;
+                    String answer = "我暂时没能生成可执行的查询语句。你可以换一种问法，或者补充商品、仓库或时间范围，我再查一次。";
                     return new BusinessSqlPipelineResult(answer, null, Map.of(
                             "error", generationError,
                             "draftSql", draftSql
@@ -862,7 +862,7 @@ public class AgentChatService {
         }
 
         if (normalizedSql == null) {
-            String answer = "鎴戞殏鏃舵病鑳界敓鎴愬彲鎵ц鐨勬煡璇㈣鍙ャ€備綘鍙互鎹竴绉嶉棶娉曪紝鎴栬€呰ˉ鍏呭晢鍝併€佷粨搴撴垨鏃堕棿鑼冨洿锛屾垜鍐嶆煡涓€娆°€?;
+            String answer = "我暂时没能生成可执行的查询语句。你可以换一种问法，或者补充商品、仓库或时间范围，我再查一次。";
             return new BusinessSqlPipelineResult(answer, null, Map.of(
                     "error", generationError
             ), 0, targetIntent);
@@ -899,54 +899,54 @@ public class AgentChatService {
                                                  String memoryContext,
                                                  String targetIntent) {
         String systemPrompt = """
-                浣犳槸 WMS business_sql 鐨勬煡璇㈤澶勭悊鍣ㄣ€?
-                浣犵殑浠诲姟涓嶆槸鐩存帴鍐?SQL锛岃€屾槸鎶婄敤鎴烽棶棰樻媶鎴愮粨鏋勫寲鏌ヨ璁″垝銆?
-                鍙緭鍑轰竴涓?JSON 瀵硅薄锛屼笉瑕?Markdown锛屼笉瑕佽В閲婏紝涓嶈杈撳嚭 SQL銆?
+                你是 WMS business_sql 的查询预处理器。
+                你的任务不是直接写 SQL，而是把用户问题拆成结构化查询计划。
+                只输出一个 JSON 对象，不要 Markdown，不要解释，不要输出 SQL。
 
-                JSON 瀛楁锛?
+                JSON 字段：
                 {
-                  "queryIntent":"鐢ㄨ嚜鐒惰瑷€鎻忚堪鏌ヨ鎰忓浘锛屼笉瑕佽緭鍑鸿〃鍚嶆垨鑻辨枃鏋氫妇",
-                  "questionRewrite":"琛ュ叏鎸囦唬鍜屽彛璇悗鐨勬煡璇㈤棶棰?,
+                  "queryIntent":"用自然语言描述查询意图，不要输出表名或英文枚举",
+                  "questionRewrite":"补全指代和口语后的查询问题",
                   "answerShape":"single_number | ranked_list | detail_list | boolean | summary",
                   "metrics":["stock_num","available_num","sales_quantity"],
-                  "entities":[{"type":"product|warehouse|location|customer|supplier|user|sales_order|purchase_order|stock_in|stock_out|inventory_transfer|stock_take|inventory_flow|approval|notification|setting","text":"鍘熸枃瀹炰綋","required":false}],
-                  "conditions":[{"dimension":"product|warehouse|location|customer|supplier|user|time|status|document_no|document_type|source_type|biz_type|role|approval_status|...","operator":"=","value":"鏉′欢鍊?,"required":false}],
+                  "entities":[{"type":"product|warehouse|location|customer|supplier|user|sales_order|purchase_order|stock_in|stock_out|inventory_transfer|stock_take|inventory_flow|approval|notification|setting","text":"原文实体","required":false}],
+                  "conditions":[{"dimension":"product|warehouse|location|customer|supplier|user|time|status|document_no|document_type|source_type|biz_type|role|approval_status|...","operator":"=","value":"条件值","required":false}],
                   "filterDimensions":["warehouse","time"],
                   "groupByDimensions":["product"],
                   "outputDimensions":["product_name","sales_quantity"],
-                  "tablePlan":[{"businessObject":"涓氬姟浜嬪疄瀵硅薄","role":"fact","joinDimensions":["supplier","warehouse","product"]}],
+                  "tablePlan":[{"businessObject":"业务事实对象","role":"fact","joinDimensions":["supplier","warehouse","product"]}],
                   "aggregation":"SUM / COUNT / GROUP BY / none",
-                  "sort":"鎺掑簭鍙ｅ緞",
+                  "sort":"排序口径",
                   "limit":10
                 }
 
-                瑙勫垯锛?
-                - WMS 瀹炰綋涓嶅彧鍟嗗搧銆佷粨搴撱€佹椂闂淬€佺姸鎬併€佸崟鎹被鍨嬶紱搴撲綅銆佸鎴枫€佷緵搴斿晢銆佺敤鎴?鎿嶄綔浜?瀹℃牳浜恒€佽鍗曘€佸叆搴撳崟銆佸嚭搴撳崟銆佽皟鎷ㄥ崟銆佺洏鐐瑰崟銆佸鎵硅褰曘€佸簱瀛樻祦姘淬€侀€氱煡鍜岀郴缁熼厤缃兘瑕佹寜璇箟璇嗗埆銆?
-                - filterDimensions 鍙啓鐪熸瑕佽惤鍒?WHERE 鐨勬槑纭繃婊ょ淮搴︼紝涓嶈兘鎶娾€滃晢鍝?浠撳簱/搴撲綅/瀹㈡埛/渚涘簲鍟?鐢ㄦ埛鈥濊繖绫诲娉涘璞′竴寰嬪綋杩囨护鏉′欢銆?
-                - groupByDimensions / outputDimensions 鍙啓缁撴灉鍒嗙粍鎴栬繑鍥炲垪缁村害锛涘綋鐢ㄦ埛瑕佹眰杩斿洖鏌愮被瀵硅薄闆嗗悎銆佹帓琛屻€佹槑缁嗘垨缁熻鏃讹紝鐩爣瀵硅薄閫氬父鏇撮€傚悎浣滀负鍒嗙粍鎴栬繑鍥炲垪锛岃€屼笉鏄繃婊ゆ潯浠躲€?
-                - 瀹芥硾浣嗗彲鏌ヨ鐨勯棶棰樺繀椤诲舰鎴愬彲鎵ц璁″垝锛氭瘮濡傚垪鍑烘煇绫讳笟鍔″璞°€佹煡鐪嬫煇涓璞＄殑璁㈠崟/搴撳瓨/閲囪喘/閿€鍞儏鍐碉紝閮戒笉闇€瑕佸厛杩介棶灞曠ず瀛楁銆?
-                - 鐢ㄦ埛娌℃湁缁欐椂闂磋寖鍥存椂锛岃〃绀烘寜褰撳墠鍙煡鏁版嵁鎴栨渶杩戣褰曟煡璇紱鐢ㄦ埛娌℃湁缁欎粨搴?鍟嗗搧/瀹㈡埛鏉′欢鏃讹紝琛ㄧず涓嶆寜璇ョ淮搴﹁繃婊わ紝鐢?LIMIT 鎺у埗杩斿洖閲忋€?
-                - 鍗曟嵁鍙枫€佺姸鎬併€佹椂闂磋〃杈俱€佹潵婧愮被鍨嬪拰搴撳瓨娴佹按涓氬姟绫诲瀷鏄煡璇㈡潯浠讹紝涓嶈鎶婂畠浠鍐欐垚鍟嗗搧鎴栦粨搴撳疄浣撱€?
-                - 濡傛灉闂宸茬粡瓒冲鏄庣‘锛屼笉瑕佷负浜嗚ˉ瀛楁銆佽ˉ鏃堕棿鑼冨洿鎴栬ˉ浠撳簱鑰岃拷闂€?
-                - tablePlan 鍙兘鎻忚堪涓氬姟瀵硅薄鍜岀淮搴﹀叧绯伙紝涓嶈兘缂栭€犵墿鐞嗚〃鍚嶏紱鐪熷疄琛ㄥ悕鍙兘鐢卞悗缁?schema 涓婁笅鏂囧喅瀹氥€?
+                规则：
+                - WMS 实体不只商品、仓库、时间、状态、单据类型；库位、客户、供应商、用户/操作人/审核人、订单、入库单、出库单、调拨单、盘点单、审批记录、库存流水、通知和系统配置都要按语义识别。
+                - filterDimensions 只写真正要落到 WHERE 的明确过滤维度，不能把“商品/仓库/库位/客户/供应商/用户”这类宽泛对象一律当过滤条件。
+                - groupByDimensions / outputDimensions 只写结果分组或返回列维度；当用户要求返回某类对象集合、排行、明细或统计时，目标对象通常更适合作为分组或返回列，而不是过滤条件。
+                - 宽泛但可查询的问题必须形成可执行计划：比如列出某类业务对象、查看某个对象的订单/库存/采购/销售情况，都不需要先追问展示字段。
+                - 用户没有给时间范围时，表示按当前可查数据或最近记录查询；用户没有给仓库/商品/客户条件时，表示不按该维度过滤，用 LIMIT 控制返回量。
+                - 单据号、状态、时间表达、来源类型和库存流水业务类型是查询条件，不要把它们误写成商品或仓库实体。
+                - 如果问题已经足够明确，不要为了补字段、补时间范围或补仓库而追问。
+                - tablePlan 只能描述业务对象和维度关系，不能编造物理表名；真实表名只能由后续 schema 上下文决定。
                 """;
         String prompt = """
-                褰撳墠鐢ㄦ埛锛?
-                userId=%s锛宺ole=%s
+                当前用户：
+                userId=%s，role=%s
 
-                浼氳瘽涓婁笅鏂囷細
+                会话上下文：
                 %s
 
-                褰撳墠浠诲姟绫诲瀷锛?
+                当前任务类型：
                 %s
 
-                鐢ㄦ埛闂锛?
+                用户问题：
                 %s
 
-                璇疯緭鍑烘煡璇㈣鍒?JSON銆?
+                请输出查询计划 JSON。
                 """.formatted(
                 userId,
-                role == null || role.isBlank() ? "鏈煡" : role,
+                role == null || role.isBlank() ? "未知" : role,
                 memoryContext,
                 targetIntent,
                 question
@@ -1031,10 +1031,10 @@ public class AgentChatService {
     private String normalizePlanIntent(String intent) {
         String safe = nullToEmpty(intent).trim();
         if (safe.isBlank()) {
-            return "涓氬姟鏁版嵁鏌ヨ";
+            return "业务数据查询";
         }
         if (safe.matches("(?i)^[a-z][a-z0-9_]*$")) {
-            return "涓氬姟鏁版嵁鏌ヨ";
+            return "业务数据查询";
         }
         return truncate(safe, 80);
     }
@@ -1112,47 +1112,53 @@ public class AgentChatService {
                                                       BusinessSqlRepairPlan repairPlan,
                                                       List<Map<String, Object>> sqlAttemptHistory) {
         String systemPrompt = """
-                浣犳槸 WMS text-to-SQL 鐢熸垚鍣ㄣ€?
-                浣犲彧璐熻矗鏍规嵁闂銆侀澶勭悊鏌ヨ璁″垝鍜?schema 涓婁笅鏂囩敓鎴愪竴鏉″彲鎵ц鐨勫崟鏉?SELECT SQL銆?
-                涓嶈瑙ｉ噴锛屼笉瑕?Markdown锛屼笉瑕佽緭鍑鸿嚜鐒惰瑷€銆?
-                鍙緭鍑轰竴涓?JSON 瀵硅薄銆?
+                你是 WMS text-to-SQL 生成器。
+                你只负责根据问题、预处理查询计划和 schema 上下文生成一条可执行的单条 SELECT SQL。
+                不要解释，不要 Markdown，不要输出自然语言。
+                只输出一个 JSON 对象。
 
-                JSON 鏍煎紡鍙兘鏄互涓嬩袱绉嶄箣涓€锛?
-                {"sql":"SELECT 鏄庣‘瀛楁 FROM ... WHERE ... LIMIT 50","needClarify":false,"clarifyQuestion":"","reason":"绠€鐭鏄?}
-                {"sql":"","needClarify":true,"clarifyQuestion":"璇疯ˉ鍏呯殑鏈€灏忓繀瑕佹潯浠?,"reason":"涓轰粈涔堥渶瑕佽拷闂?}
+                JSON 格式只能是以下两种之一：
+                {"sql":"SELECT 明确字段 FROM ... WHERE ... LIMIT 50","needClarify":false,"clarifyQuestion":"","reason":"简短说明"}
+                {"sql":"","needClarify":true,"clarifyQuestion":"请补充的最小必要条件","reason":"为什么需要追问"}
 
-                瑙勫垯锛?
-                - 鍙厑璁稿崟鏉?SELECT锛涗笉鍏佽 INSERT銆乁PDATE銆丏ELETE銆丏ROP銆丄LTER銆丆REATE銆乀RUNCATE銆丆ALL銆丒XECUTE銆?
-                - 涓嶅厑璁?SELECT *銆?
-                - 涓嶅厑璁歌緭鍑?SQL 娉ㄩ噴銆丮arkdown銆? 鎴?:name 鍗犱綅绗︼紱WHERE 鏉′欢蹇呴』鐩存帴鍐欏叆鍏蜂綋甯搁噺銆?
-                - 涓嶅厑璁?SELECT INTO銆丗OR UPDATE銆丗OR SHARE銆丼LEEP銆丅ENCHMARK銆丩OAD_FILE銆?
-                - SQL 蹇呴』鍩轰簬 schema 涓湡瀹炲瓨鍦ㄧ殑琛ㄥ拰瀛楁銆?                - 浼樺厛閬靛惊 queryPlan锛歠ilterDimensions 鍐?WHERE锛実roupByDimensions 鍐?GROUP BY锛宱utputDimensions 鍐?SELECT銆?                - 蹇呴』甯?LIMIT锛屽悗绔篃浼氬啀娆¤ˉ榻愭垨鏀剁揣 LIMIT銆?                - 濡傛灉涓婁竴姝?SQL 鏍￠獙澶辫触锛岃浼樺厛淇锛屼笉瑕佹敼鎴愯拷闂€?                - 濡傛灉涓婁竴姝ラ敊璇寘鍚?SQL_SCHEMA_VALIDATION_FAILED JSON锛屽繀椤绘寜 errors[].candidateColumnsInSchema 鍜?joinHints 淇瀛楁褰掑睘鎴栬ˉ鐪熷疄 JOIN锛屼笉鑳介噸澶嶄娇鐢ㄥ凡鎶ラ敊鐨?table.column銆?                - 瀹芥硾鏌ヨ涔熻鐩存帴鏌ワ細鍒楀嚭瀵硅薄闆嗗悎鏃堕€変富鏁版嵁琛ㄧ殑鏍稿績瀛楁锛涙煡鐪嬫煇瀵硅薄鐨勪笟鍔℃儏鍐垫椂閫夌浉鍏充簨瀹炶〃鐨勬渶杩戣褰曘€佺姸鎬併€佹暟閲忋€侀噾棰濆拰鍏宠仈瀵硅薄瀛楁銆?                - 涓嶈鍥犱负鐢ㄦ埛娌＄粰鏃堕棿鑼冨洿銆佷粨搴撱€佸晢鍝佹垨鈥滄兂鐪嬪摢浜涘瓧娈碘€濊€岃拷闂紱娌℃湁缁欏嚭鐨勮繃婊ょ淮搴﹀氨涓嶈鍐?WHERE锛岀敤 ORDER BY 鍜?LIMIT 鎺у埗缁撴灉銆?
-                - 瀹炰綋鍊欓€夐噷鍙兘鍖呭惈鍟嗗搧銆佷粨搴撱€佸簱浣嶃€佸鎴枫€佷緵搴斿晢銆佺敤鎴枫€佸崟鎹彿銆佺姸鎬併€佹椂闂村拰涓氬姟绫诲瀷锛涘彧鏈?queryPlan 鏄庣‘瑕佹眰杩囨护鏃舵墠鎶婂€欓€夊啓鍏?WHERE銆?
-                - 鍗曟嵁鍙峰簲浼樺厛鍖归厤 schema 涓殑 order_no銆乮n_no銆乷ut_no銆乼ransfer_no銆乼ake_no銆乻ource_no 鎴?biz_no锛涚姸鎬佸簲鍖归厤 status/out_status/in_status/apply_*_status/approval_status 绛夌湡瀹炲瓧娈点€?
-                - 鐢ㄦ埛/浜哄憳鏉′欢瑕佸尯鍒嗗垱寤轰汉銆佸鏍镐汉銆佸鎵逛汉銆佹搷浣滀汉绛夎涔夛紝涓嶈兘闅忎究鎶婄敤鎴?ID 濉炲埌鏃犲叧瀛楁銆?
-                - 鍙湁 schema 涓畬鍏ㄦ壘涓嶅埌鍙煡璇㈠璞★紝鎴栫敤鎴蜂娇鐢ㄦ棤娉曚粠涓婁笅鏂囪В鏋愮殑鎸囦唬涓旀病鏈変换浣曞疄浣撳€欓€夋椂锛屾墠 needClarify=true銆?
+                规则：
+                - 只允许单条 SELECT；不允许 INSERT、UPDATE、DELETE、DROP、ALTER、CREATE、TRUNCATE、CALL、EXECUTE。
+                - 不允许 SELECT *。
+                - 不允许输出 SQL 注释、Markdown、? 或 :name 占位符；WHERE 条件必须直接写入具体常量。
+                - 不允许 SELECT INTO、FOR UPDATE、FOR SHARE、SLEEP、BENCHMARK、LOAD_FILE。
+                - SQL 必须基于 schema 中真实存在的表和字段。
+                - 优先遵循 queryPlan：filterDimensions 写 WHERE，groupByDimensions 写 GROUP BY，outputDimensions 写 SELECT。
+                - 必须带 LIMIT，后端也会再次补齐或收紧 LIMIT。
+                - 如果上一步 SQL 校验失败，请优先修正，不要改成追问。
+                - 如果上一步错误包含 SQL_SCHEMA_VALIDATION_FAILED JSON，必须按 errors[].candidateColumnsInSchema 和 joinHints 修复字段归属或补真实 JOIN，不能重复使用已报错的 table.column。
+                - 宽泛查询也要直接查：列出对象集合时选主数据表的核心字段；查看某对象的业务情况时选相关事实表的最近记录、状态、数量、金额和关联对象字段。
+                - 不要因为用户没给时间范围、仓库、商品或“想看哪些字段”而追问；没有给出的过滤维度就不要写 WHERE，用 ORDER BY 和 LIMIT 控制结果。
+                - 实体候选里可能包含商品、仓库、库位、客户、供应商、用户、单据号、状态、时间和业务类型；只有 queryPlan 明确要求过滤时才把候选写入 WHERE。
+                - 单据号应优先匹配 schema 中的 order_no、in_no、out_no、transfer_no、take_no、source_no 或 biz_no；状态应匹配 status/out_status/in_status/apply_*_status/approval_status 等真实字段。
+                - 用户/人员条件要区分创建人、审核人、审批人、操作人等语义，不能随便把用户 ID 塞到无关字段。
+                - 只有 schema 中完全找不到可查询对象，或用户使用无法从上下文解析的指代且没有任何实体候选时，才 needClarify=true。
                 """;
         StringBuilder prompt = new StringBuilder("""
-                褰撳墠鐢ㄦ埛锛?
-                userId=%s锛宺ole=%s
+                当前用户：
+                userId=%s，role=%s
 
-                浼氳瘽涓婁笅鏂囷細
+                会话上下文：
                 %s
 
-                鐢ㄦ埛闂锛?
+                用户问题：
                 %s
 
-                褰撳墠浠诲姟绫诲瀷锛?
+                当前任务类型：
                 %s
 
-                棰勫鐞嗘煡璇㈣鍒掞細
+                预处理查询计划：
                 %s
 
-                schema 涓婁笅鏂囷細
+                schema 上下文：
                 %s
                 """.formatted(
                 userId,
-                role == null || role.isBlank() ? "鏈煡" : role,
+                role == null || role.isBlank() ? "未知" : role,
                 memoryContext,
                 question,
                 targetIntent,
@@ -1161,29 +1167,29 @@ public class AgentChatService {
         ));
 
         if (retrievedChunks != null && !retrievedChunks.isEmpty()) {
-            prompt.append("\n琛ュ厖鍙傝€冪墖娈碉紙浠呯敤浜庤緟鍔╃悊瑙ｏ紝涓嶈兘浠ｆ浛鐪熷疄 schema锛夛細\n")
+            prompt.append("\n补充参考片段（仅用于辅助理解，不能代替真实 schema）：\n")
                     .append(formatChunksForPrompt(retrievedChunks, answerMaxChunks, answerChunkChars))
                     .append('\n');
         }
-        prompt.append("\n瀹炰綋鍊欓€夐妫€锛歕n")
+        prompt.append("\n实体候选预检：\n")
                 .append(buildBusinessEntityHintBlock(entityHints))
                 .append('\n');
         if (previousError != null && !previousError.isBlank()) {
-            prompt.append("\n涓婁竴杞?SQL 鏍￠獙澶辫触鍘熷洜锛歕n")
+            prompt.append("\n上一轮 SQL 校验失败原因：\n")
                     .append(previousError)
                     .append("\nRepair constraints: if the error contains preferredCandidateColumns, candidateTableSchemas, or joinHints, first add the referenced table with the real JOIN path, then select its real columns.")
                     .append("\nDo not keep selecting the missing column from the original fromTables. Example: fromTables=[stock_in] and joinHints include stock_in_item.stock_in_id -> stock_in.id means JOIN stock_in_item sii ON sii.stock_in_id = stock_in.id, then use sii.product_id / sii.product_name / sii.quantity.")
-                    .append("\n璇风洿鎺ヤ慨姝ｅ悗鍐嶈緭鍑?JSON銆俓n");
+                    .append("\n请直接修正后再输出 JSON。\n");
         }
 
         if (sqlAttemptHistory != null && !sqlAttemptHistory.isEmpty()) {
-            prompt.append("\nSQL 澶辫触鍘嗗彶锛堝繀椤诲厛鍙嶆€濊繖浜涘け璐ワ紝鍐嶇敓鎴愪笅涓€鏉?SQL锛夛細\n")
+            prompt.append("\nSQL 失败历史（必须先反思这些失败，再生成下一条 SQL）：\n")
                     .append(toJsonSnippet(sqlAttemptHistory, 4000))
-                    .append("\n鍙嶆€濊姹傦細\n")
-                    .append("- 鍏堟壘鍑轰笂涓€鏉?SQL 涓粛鐒堕噸澶嶅嚭鐜扮殑 badReference锛涗笅涓€鏉?SQL 绂佹鍐嶅嚭鐜拌繖浜涘紩鐢ㄣ€俓n")
-                    .append("- 濡傛灉閿欒瑕佹眰琛?requiredTables/requiredJoins锛屼笅涓€鏉?SQL 蹇呴』鎶婅繖浜涜〃鍜岀湡瀹?JOIN 鍐欒繘 FROM/JOIN銆俓n")
-                    .append("- 濡傛灉鍚屼竴 missingColumn 宸查噸澶嶅け璐ワ紝璇存槑涓嶈兘鍙敼 SELECT 瀛楁锛屽繀椤绘鏌?JOIN 璺緞鍜?ORDER BY/GROUP BY/WHERE 鐨勫瓧娈靛綊灞炪€俓n")
-                    .append("- 鍙緭鍑轰慨澶嶅悗鐨?JSON锛屼笉瑕佽緭鍑哄弽鎬濇枃瀛椼€俓n");
+                    .append("\n反思要求：\n")
+                    .append("- 先找出上一条 SQL 中仍然重复出现的 badReference；下一条 SQL 禁止再出现这些引用。\n")
+                    .append("- 如果错误要求补 requiredTables/requiredJoins，下一条 SQL 必须把这些表和真实 JOIN 写进 FROM/JOIN。\n")
+                    .append("- 如果同一 missingColumn 已重复失败，说明不能只改 SELECT 字段，必须检查 JOIN 路径和 ORDER BY/GROUP BY/WHERE 的字段归属。\n")
+                    .append("- 只输出修复后的 JSON，不要输出反思文字。\n");
         }
 
         if (repairPlan != null) {
@@ -1231,7 +1237,7 @@ public class AgentChatService {
                 needClarify = false;
             }
             if (needClarify && clarifyQuestion.isBlank()) {
-                clarifyQuestion = "璇疯ˉ鍏呬竴涓渶灏忓繀瑕佹潯浠躲€?;
+                clarifyQuestion = "请补充一个最小必要条件。";
             }
             Map<String, Object> schemaCheck = mapValue(firstValue(root, "schemaCheck", "schema_check", "selfCheck", "self_check"));
             return Optional.of(new BusinessSqlDraft(sql, needClarify, clarifyQuestion, reason, schemaCheck, json));
@@ -1636,9 +1642,9 @@ public class AgentChatService {
     private String normalizeClarifyAnswer(String clarifyQuestion) {
         String safe = nullToEmpty(clarifyQuestion).trim();
         if (safe.isBlank()) {
-            return "鎴戣繕宸竴涓渶灏忔潯浠讹紝姣斿鍟嗗搧鍚嶃€佷粨搴撳悕鎴栨椂闂磋寖鍥淬€?;
+            return "我还差一个最小条件，比如商品名、仓库名或时间范围。";
         }
-        return safe.endsWith("銆?) || safe.endsWith("锛?) ? safe : safe + "銆?;
+        return safe.endsWith("。") || safe.endsWith("？") ? safe : safe + "。";
     }
 
     private boolean shouldRetryBusinessSqlClarify(BusinessSqlPlan plan) {
@@ -1716,7 +1722,7 @@ public class AgentChatService {
         addPatternMatches(refs, safe,
                 "(?i)\\b[A-Z]{2,}[0-9]{4,}[0-9A-Z_-]*\\b");
         addPatternMatches(refs, safe,
-                "(?:鍗曞彿|璁㈠崟鍙穦鍏ュ簱鍗曞彿|鍑哄簱鍗曞彿|璋冩嫧鍗曞彿|鐩樼偣鍗曞彿|鏉ユ簮鍗曞彿|涓氬姟鍗曞彿)[:锛歕\s]*([A-Za-z0-9_-]{4,})");
+                "(?:单号|订单号|入库单号|出库单号|调拨单号|盘点单号|来源单号|业务单号)[:：\\s]*([A-Za-z0-9_-]{4,})");
         return refs.stream().limit(12).toList();
     }
 
@@ -1734,15 +1740,15 @@ public class AgentChatService {
         String safe = nullToEmpty(text);
         String lower = safe.toLowerCase(java.util.Locale.ROOT);
         LinkedHashSet<String> statuses = new LinkedHashSet<>();
-        addIfContainsAny(statuses, lower, "PENDING", "寰呭鏍?, "寰呭鎵?, "寰呭鐞?, "寰呯‘璁?, "pending");
-        addIfContainsAny(statuses, lower, "APPROVED", "宸插鏍?, "宸插鎵?, "閫氳繃", "approved");
-        addIfContainsAny(statuses, lower, "REJECTED", "椹冲洖", "鎷掔粷", "涓嶉€氳繃", "rejected");
-        addIfContainsAny(statuses, lower, "CANCELLED", "鍙栨秷", "宸插彇娑?, "浣滃簾", "cancelled", "canceled");
-        addIfContainsAny(statuses, lower, "PROCESSING", "澶勭悊涓?, "杩涜涓?, "processing");
-        addIfContainsAny(statuses, lower, "DONE", "宸插畬鎴?, "瀹屾垚", "done");
-        addIfContainsAny(statuses, lower, "FINISHED", "宸插畬鎴?, "瀹屾垚", "finished");
-        addIfContainsAny(statuses, lower, "NEW", "鏂板缓", "鏈彁浜?, "new");
-        addIfContainsAny(statuses, lower, "PARTIAL", "閮ㄥ垎", "partial");
+        addIfContainsAny(statuses, lower, "PENDING", "待审核", "待审批", "待处理", "待确认", "pending");
+        addIfContainsAny(statuses, lower, "APPROVED", "已审核", "已审批", "通过", "approved");
+        addIfContainsAny(statuses, lower, "REJECTED", "驳回", "拒绝", "不通过", "rejected");
+        addIfContainsAny(statuses, lower, "CANCELLED", "取消", "已取消", "作废", "cancelled", "canceled");
+        addIfContainsAny(statuses, lower, "PROCESSING", "处理中", "进行中", "processing");
+        addIfContainsAny(statuses, lower, "DONE", "已完成", "完成", "done");
+        addIfContainsAny(statuses, lower, "FINISHED", "已完成", "完成", "finished");
+        addIfContainsAny(statuses, lower, "NEW", "新建", "未提交", "new");
+        addIfContainsAny(statuses, lower, "PARTIAL", "部分", "partial");
         addPatternMatches(statuses, safe,
                 "(?i)\\b(PENDING|APPROVED|REJECTED|CANCELLED|CANCELED|FINISHED|DONE|NEW|PROCESSING|PARTIAL|APPLIED|NOT_APPLY)\\b");
         return statuses.stream().limit(16).toList();
@@ -1768,31 +1774,31 @@ public class AgentChatService {
         String safe = nullToEmpty(text);
         LinkedHashSet<String> hints = new LinkedHashSet<>();
         for (String marker : List.of(
-                "浠婂ぉ", "鏄ㄦ棩", "鏄ㄥぉ", "鍓嶅ぉ", "鏈懆", "涓婂懆", "鏈湀", "涓婃湀", "鏈搴?, "涓婂搴?, "浠婂勾", "鍘诲勾",
-                "鏈€杩?, "杩?澶?, "杩?0澶?, "杩戜竴鍛?, "杩戜竴涓湀", "鏈勾")) {
+                "今天", "昨日", "昨天", "前天", "本周", "上周", "本月", "上月", "本季度", "上季度", "今年", "去年",
+                "最近", "近7天", "近30天", "近一周", "近一个月", "本年")) {
             if (safe.contains(marker)) {
                 hints.add(marker);
             }
         }
         addPatternMatches(hints, safe, "\\d{4}[-/]\\d{1,2}(?:[-/]\\d{1,2})?");
-        addPatternMatches(hints, safe, "\\d{4}骞碶\d{1,2}鏈??:\\d{1,2}鏃??");
-        addPatternMatches(hints, safe, "杩慭\s*\\d+\\s*(?:澶﹟鏃鍛▅鏈坾骞?");
+        addPatternMatches(hints, safe, "\\d{4}年\\d{1,2}月(?:\\d{1,2}日)?");
+        addPatternMatches(hints, safe, "近\\s*\\d+\\s*(?:天|日|周|月|年)");
         return hints.stream().limit(12).toList();
     }
 
     private List<String> extractBusinessTypeHints(String text) {
         String lower = nullToEmpty(text).toLowerCase(java.util.Locale.ROOT);
         LinkedHashSet<String> types = new LinkedHashSet<>();
-        addIfContainsAny(types, lower, "sales_order", "閿€鍞?, "閿€璐?, "sales");
-        addIfContainsAny(types, lower, "purchase_order", "閲囪喘", "purchase");
-        addIfContainsAny(types, lower, "stock_in", "鍏ュ簱", "鏀惰揣", "inbound", "stock_in");
-        addIfContainsAny(types, lower, "stock_out", "鍑哄簱", "鍙戣揣", "outbound", "stock_out");
-        addIfContainsAny(types, lower, "inventory_transfer", "璋冩嫧", "杞Щ", "transfer");
-        addIfContainsAny(types, lower, "stock_take", "鐩樼偣", "stock_take");
-        addIfContainsAny(types, lower, "inventory_flow", "娴佹按", "搴撳瓨鍙樺姩", "inventory_flow");
-        addIfContainsAny(types, lower, "approval", "瀹℃壒", "瀹℃牳", "approval");
-        addIfContainsAny(types, lower, "notification", "閫氱煡", "notification");
-        addIfContainsAny(types, lower, "setting", "閰嶇疆", "璁剧疆", "setting");
+        addIfContainsAny(types, lower, "sales_order", "销售", "销货", "sales");
+        addIfContainsAny(types, lower, "purchase_order", "采购", "purchase");
+        addIfContainsAny(types, lower, "stock_in", "入库", "收货", "inbound", "stock_in");
+        addIfContainsAny(types, lower, "stock_out", "出库", "发货", "outbound", "stock_out");
+        addIfContainsAny(types, lower, "inventory_transfer", "调拨", "转移", "transfer");
+        addIfContainsAny(types, lower, "stock_take", "盘点", "stock_take");
+        addIfContainsAny(types, lower, "inventory_flow", "流水", "库存变动", "inventory_flow");
+        addIfContainsAny(types, lower, "approval", "审批", "审核", "approval");
+        addIfContainsAny(types, lower, "notification", "通知", "notification");
+        addIfContainsAny(types, lower, "setting", "配置", "设置", "setting");
         return types.stream().limit(12).toList();
     }
 
@@ -1821,7 +1827,7 @@ public class AgentChatService {
             }
         } else if (!String.valueOf(value).isBlank()) {
             String text = String.valueOf(value).trim();
-            for (String item : text.split("[,锛屻€乚")) {
+            for (String item : text.split("[,，、]")) {
                 if (!item.isBlank()) {
                     result.add(item.trim());
                 }
@@ -1928,20 +1934,20 @@ public class AgentChatService {
 
     private String buildBusinessEntityHintBlock(BusinessEntityHints hints) {
         if (hints == null) {
-            return "鏈瘑鍒埌鍙敤瀹炰綋鍊欓€夈€?;
+            return "未识别到可用实体候选。";
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("鍟嗗搧鍊欓€塈D=").append(hints.productIds());
-        sb.append("锛涗粨搴撳€欓€塈D=").append(hints.warehouseIds());
-        sb.append("锛涘簱浣嶅€欓€塈D=").append(hints.locationIds());
-        sb.append("锛涘鎴峰€欓€塈D=").append(hints.customerIds());
-        sb.append("锛涗緵搴斿晢鍊欓€塈D=").append(hints.supplierIds());
-        sb.append("锛涚敤鎴峰€欓€塈D=").append(hints.userIds());
-        sb.append("锛涘崟鍙峰€欓€?").append(hints.documentRefs());
-        sb.append("锛涚姸鎬佸€欓€?").append(hints.statusHints());
-        sb.append("锛涙椂闂磋〃杈?").append(hints.timeHints());
-        sb.append("锛涗笟鍔＄被鍨?").append(hints.businessTypes());
-        sb.append("銆傝繖浜涘彧鏄€欓€夛紝涓嶄唬琛ㄥ繀椤讳綔涓?WHERE 鏉′欢锛涙槸鍚﹁繃婊ゃ€佸垎缁勬垨杈撳嚭锛屼氦缁欓澶勭悊璁″垝鍜屾ā鍨嬪垽鏂€?);
+        sb.append("商品候选ID=").append(hints.productIds());
+        sb.append("；仓库候选ID=").append(hints.warehouseIds());
+        sb.append("；库位候选ID=").append(hints.locationIds());
+        sb.append("；客户候选ID=").append(hints.customerIds());
+        sb.append("；供应商候选ID=").append(hints.supplierIds());
+        sb.append("；用户候选ID=").append(hints.userIds());
+        sb.append("；单号候选=").append(hints.documentRefs());
+        sb.append("；状态候选=").append(hints.statusHints());
+        sb.append("；时间表达=").append(hints.timeHints());
+        sb.append("；业务类型=").append(hints.businessTypes());
+        sb.append("。这些只是候选，不代表必须作为 WHERE 条件；是否过滤、分组或输出，交给预处理计划和模型判断。");
         return sb.toString();
     }
 
@@ -2275,40 +2281,40 @@ public class AgentChatService {
         boolean hasUserFilter = hasDimensionFilter(lowerSql, whereClause, "user");
 
         if (requireProduct && !hasProductFilter) {
-            return "SQL 娌℃湁鎶婂晢鍝佺淮搴﹁惤鍒?WHERE 杩囨护鏉′欢閲屻€傝鎸夐澶勭悊璁″垝琛ヤ笂鍟嗗搧杩囨护鍚庡啀鏌ャ€?;
+            return "SQL 没有把商品维度落到 WHERE 过滤条件里。请按预处理计划补上商品过滤后再查。";
         }
         if (requireWarehouse && !hasWarehouseFilter) {
-            return "SQL 娌℃湁鎶婁粨搴撶淮搴﹁惤鍒?WHERE 杩囨护鏉′欢閲屻€傝鎸夐澶勭悊璁″垝琛ヤ笂浠撳簱杩囨护鍚庡啀鏌ャ€?;
+            return "SQL 没有把仓库维度落到 WHERE 过滤条件里。请按预处理计划补上仓库过滤后再查。";
         }
         if (requireLocation && !hasLocationFilter) {
-            return "SQL 娌℃湁鎶婂簱浣嶇淮搴﹁惤鍒?WHERE 杩囨护鏉′欢閲屻€傝鎸夐澶勭悊璁″垝琛ヤ笂搴撲綅杩囨护鍚庡啀鏌ャ€?;
+            return "SQL 没有把库位维度落到 WHERE 过滤条件里。请按预处理计划补上库位过滤后再查。";
         }
         if (requireCustomer && !hasCustomerFilter) {
-            return "SQL 娌℃湁鎶婂鎴风淮搴﹁惤鍒?WHERE 杩囨护鏉′欢閲屻€傝鎸夐澶勭悊璁″垝琛ヤ笂瀹㈡埛杩囨护鍚庡啀鏌ャ€?;
+            return "SQL 没有把客户维度落到 WHERE 过滤条件里。请按预处理计划补上客户过滤后再查。";
         }
         if (requireSupplier && !hasSupplierFilter) {
-            return "SQL 娌℃湁鎶婁緵搴斿晢缁村害钀藉埌 WHERE 杩囨护鏉′欢閲屻€傝鎸夐澶勭悊璁″垝琛ヤ笂渚涘簲鍟嗚繃婊ゅ悗鍐嶆煡銆?;
+            return "SQL 没有把供应商维度落到 WHERE 过滤条件里。请按预处理计划补上供应商过滤后再查。";
         }
         if (requireUser && !hasUserFilter) {
-            return "SQL 娌℃湁鎶婄敤鎴?浜哄憳缁村害钀藉埌 WHERE 杩囨护鏉′欢閲屻€傝鎸夐澶勭悊璁″垝琛ヤ笂鍒涘缓浜恒€佸鏍镐汉鎴栨搷浣滀汉杩囨护鍚庡啀鏌ャ€?;
+            return "SQL 没有把用户/人员维度落到 WHERE 过滤条件里。请按预处理计划补上创建人、审核人或操作人过滤后再查。";
         }
         if (isInventoryQuantityPlan(plan) && planAnswerShape(plan, "single_number")) {
             if (containsAny(lowerSql, "count(*)", "count(1)", "count ( *", "count ( 1")) {
-                return "搴撳瓨鏁伴噺闂涓嶈兘鐢?COUNT 璁板綍鏉℃暟浣滅瓟锛屽繀椤绘寜搴撳瓨鏁伴噺鎴栧彲鐢ㄥ簱瀛樻眹鎬汇€?;
+                return "库存数量问题不能用 COUNT 记录条数作答，必须按库存数量或可用库存汇总。";
             }
             if (!lowerSql.contains("sum(")) {
-                return "搴撳瓨鏁伴噺鐨勫崟鍊兼煡璇㈠繀椤讳娇鐢?SUM 姹囨€诲簱瀛樻暟閲忥紝閬垮厤鎶婂崟涓簱浣嶆垨璁板綍鏁拌褰撴€婚噺銆?;
+                return "库存数量的单值查询必须使用 SUM 汇总库存数量，避免把单个库位或记录数误当总量。";
             }
             if (!containsAny(lowerSql, "stock_num", "available_num", "locked_num")) {
-                return "搴撳瓨鏁伴噺鏌ヨ娌℃湁浣跨敤搴撳瓨鏁伴噺瀛楁銆傝鏀圭敤搴撳瓨鏁伴噺鎴栧彲鐢ㄥ簱瀛樺瓧娈点€?;
+                return "库存数量查询没有使用库存数量字段。请改用库存数量或可用库存字段。";
             }
             if (containsAny(lowerSql, "customer_id", "customer_name", "customer_code")
                     && !containsAny(lowerSql, "join customer", "from customer")) {
-                return "搴撳瓨鏌ヨ涓嶈兘鐩存帴浣跨敤瀹㈡埛缁村害瀛楁銆傝鍏堢‘璁ゆ槸鍚︾湡鐨勯渶瑕佸鎴风淮搴︼紝鍚﹀垯搴斿彧鎸夊晢鍝佸拰浠撳簱鏌ヨ銆?;
+                return "库存查询不能直接使用客户维度字段。请先确认是否真的需要客户维度，否则应只按商品和仓库查询。";
             }
             if (containsAny(lowerSql, "supplier_id", "supplier_name", "supplier_code")
                     && !containsAny(lowerSql, "join supplier", "from supplier")) {
-                return "搴撳瓨鏌ヨ涓嶈兘鐩存帴浣跨敤渚涘簲鍟嗙淮搴﹀瓧娈点€傝鍏堢‘璁ゆ槸鍚︾湡鐨勯渶瑕佷緵搴斿晢缁村害锛屽惁鍒欏簲鍙寜鍟嗗搧鍜屼粨搴撴煡璇€?;
+                return "库存查询不能直接使用供应商维度字段。请先确认是否真的需要供应商维度，否则应只按商品和仓库查询。";
             }
         }
         return "";
@@ -2420,8 +2426,8 @@ public class AgentChatService {
                 + nullToEmpty(plan.questionRewrite()) + " "
                 + String.join(" ", plan.metrics() == null ? List.of() : plan.metrics()) + " "
                 + nullToEmpty(plan.aggregation())).toLowerCase(java.util.Locale.ROOT);
-        return containsAny(text, "inventory", "stock", "搴撳瓨", "鐜板瓨", "鍙敤搴撳瓨", "鍓╀綑")
-                && !containsAny(text, "flow", "娴佹按", "鍑哄叆搴撹褰?);
+        return containsAny(text, "inventory", "stock", "库存", "现存", "可用库存", "剩余")
+                && !containsAny(text, "flow", "流水", "出入库记录");
     }
 
     private String sqlWhereClause(String lowerSql) {
@@ -2560,58 +2566,58 @@ public class AgentChatService {
             return "";
         }
         String text = value.trim().toLowerCase(java.util.Locale.ROOT);
-        if (containsAny(text, "product", "sku", "鍟嗗搧", "浜у搧", "璐у搧")) {
+        if (containsAny(text, "product", "sku", "商品", "产品", "货品")) {
             return "product";
         }
-        if (containsAny(text, "warehouse", "浠撳簱", "浠?)) {
+        if (containsAny(text, "warehouse", "仓库", "仓")) {
             return "warehouse";
         }
-        if (containsAny(text, "location", "搴撲綅", "璐т綅")) {
+        if (containsAny(text, "location", "库位", "货位")) {
             return "location";
         }
-        if (containsAny(text, "customer", "瀹㈡埛")) {
+        if (containsAny(text, "customer", "客户")) {
             return "customer";
         }
-        if (containsAny(text, "supplier", "渚涘簲鍟?)) {
+        if (containsAny(text, "supplier", "供应商")) {
             return "supplier";
         }
-        if (containsAny(text, "user", "operator", "creator", "approver", "auditor", "鍛樺伐", "鐢ㄦ埛", "鎿嶄綔浜?, "鍒涘缓浜?, "鍒跺崟浜?, "瀹℃牳浜?, "瀹℃壒浜?)) {
+        if (containsAny(text, "user", "operator", "creator", "approver", "auditor", "员工", "用户", "操作人", "创建人", "制单人", "审核人", "审批人")) {
             return "user";
         }
-        if (containsAny(text, "time", "date", "create_time", "update_time", "audit_time", "approve_time", "鏃堕棿", "鏃ユ湡")) {
+        if (containsAny(text, "time", "date", "create_time", "update_time", "audit_time", "approve_time", "时间", "日期")) {
             return "time";
         }
-        if (containsAny(text, "status", "鐘舵€?, "瀹℃壒鐘舵€?, "鍑哄簱鐘舵€?, "鍏ュ簱鐘舵€?)) {
+        if (containsAny(text, "status", "状态", "审批状态", "出库状态", "入库状态")) {
             return "status";
         }
-        if (containsAny(text, "document_no", "order_no", "source_no", "biz_no", "in_no", "out_no", "transfer_no", "take_no", "鍗曞彿", "璁㈠崟鍙?, "鏉ユ簮鍗曞彿", "涓氬姟鍗曞彿")) {
+        if (containsAny(text, "document_no", "order_no", "source_no", "biz_no", "in_no", "out_no", "transfer_no", "take_no", "单号", "订单号", "来源单号", "业务单号")) {
             return "document_no";
         }
-        if (containsAny(text, "document_type", "source_type", "biz_type", "鍗曟嵁绫诲瀷", "鏉ユ簮绫诲瀷", "涓氬姟绫诲瀷")) {
+        if (containsAny(text, "document_type", "source_type", "biz_type", "单据类型", "来源类型", "业务类型")) {
             return "document_type";
         }
-        if (containsAny(text, "sales_order", "閿€鍞崟", "閿€鍞鍗?)) {
+        if (containsAny(text, "sales_order", "销售单", "销售订单")) {
             return "sales_order";
         }
-        if (containsAny(text, "purchase_order", "閲囪喘鍗?, "閲囪喘璁㈠崟")) {
+        if (containsAny(text, "purchase_order", "采购单", "采购订单")) {
             return "purchase_order";
         }
-        if (containsAny(text, "stock_in", "鍏ュ簱鍗?)) {
+        if (containsAny(text, "stock_in", "入库单")) {
             return "stock_in";
         }
-        if (containsAny(text, "stock_out", "鍑哄簱鍗?)) {
+        if (containsAny(text, "stock_out", "出库单")) {
             return "stock_out";
         }
-        if (containsAny(text, "transfer", "inventory_transfer", "璋冩嫧鍗?, "杞Щ鍗?)) {
+        if (containsAny(text, "transfer", "inventory_transfer", "调拨单", "转移单")) {
             return "inventory_transfer";
         }
-        if (containsAny(text, "stock_take", "鐩樼偣鍗?)) {
+        if (containsAny(text, "stock_take", "盘点单")) {
             return "stock_take";
         }
-        if (containsAny(text, "inventory_flow", "搴撳瓨娴佹按", "搴撳瓨鍙樺姩")) {
+        if (containsAny(text, "inventory_flow", "库存流水", "库存变动")) {
             return "inventory_flow";
         }
-        if (containsAny(text, "approval", "瀹℃牳", "瀹℃壒")) {
+        if (containsAny(text, "approval", "审核", "审批")) {
             return "approval";
         }
         return text.replace(" ", "_");
@@ -2625,7 +2631,13 @@ public class AgentChatService {
                                              String targetIntent,
                                              BusinessSqlPlan queryPlan) {
         String systemPrompt = """
-                浣犳槸 WMS 浠撳偍 SQL 缁撴灉瑙ｉ噴鍣ㄣ€?                浣犲彧鏍规嵁缁欏畾鐨?SQL 鏌ヨ缁撴灉鍥炵瓟锛屼笉瑕佺紪閫狅紝涓嶈琛ヤ笉瀛樺湪鐨勬暟鍊笺€?                濡傛灉缁撴灉涓虹┖锛屽繀椤绘槑纭壙璁も€滄病鏌ュ埌绗﹀悎鏉′欢鐨勬暟鎹€濄€?                鍥炵瓟瑕佽嚜鐒躲€佷俊鎭厖鍒嗭紝涓嶈妯℃澘鍖栵紝涓嶈鏆撮湶 SQL銆佸瓧娈靛悕鎴栧唴閮ㄦ祦绋嬨€?                鍥炵瓟涓嶈兘鍙粰涓€鍙ョ缁熺粨璁猴紱瑕佹妸鐢ㄦ埛鍏冲績鐨勫璞°€佹暟閲忋€佸叧閿樊寮傛垨寮傚父鐐硅娓呮銆?                濡傛灉浠诲姟绫诲瀷鏄?analysis_advice锛屽湪缁撴灉鍩虹涓婅ˉ鍏呬竴涓ゅ彞鍒嗘瀽鎴栧缓璁紝浣嗕笉寰楄秴鍑虹粨鏋滃拰琛ュ厖鐗囨鏀寔鐨勮寖鍥淬€?                """;
+                你是 WMS 仓储 SQL 结果解释器。
+                你只根据给定的 SQL 查询结果回答，不要编造，不要补不存在的数值。
+                如果结果为空，必须明确承认“没查到符合条件的数据”。
+                回答要自然、信息充分，不要模板化，不要暴露 SQL、字段名或内部流程。
+                回答不能只给一句笼统结论；要把用户关心的对象、数量、关键差异或异常点说清楚。
+                如果任务类型是 analysis_advice，在结果基础上补充一两句分析或建议，但不得超出结果和补充片段支持的范围。
+                """;
         String directAnswer = directSingleNumberBusinessAnswer(question, queryPlan, rows, targetIntent);
         if (!directAnswer.isBlank()) {
             return directAnswer;
@@ -2661,7 +2673,7 @@ public class AgentChatService {
             log.warn("[Business SQL] answer generation failed, sql={}", truncate(sql, 260), e);
         }
 
-        return "鏌ヨ瀹屾垚锛屽叡 " + rows.size() + " 鏉¤褰曘€?;
+        return "查询完成，共 " + rows.size() + " 条记录。";
     }
 
     private String buildBusinessSqlAnswerPrompt(String question,
@@ -2673,34 +2685,42 @@ public class AgentChatService {
                                                 String supplementaryContext,
                                                 BusinessSqlPlan queryPlan) {
         return """
-                浼氳瘽涓婁笅鏂囷細
+                会话上下文：
                 %s
 
-                鐢ㄦ埛闂锛?
+                用户问题：
                 %s
 
-                褰撳墠浠诲姟绫诲瀷锛?
+                当前任务类型：
                 %s
 
-                棰勫鐞嗘煡璇㈣鍒掞細
+                预处理查询计划：
                 %s
 
-                SQL锛?
+                SQL：
                 %s
 
-                鏌ヨ缁撴灉鎽樿锛?
+                查询结果摘要：
                 %s
 
-                鏌ヨ缁撴灉 JSON锛?
+                查询结果 JSON：
                 %s
 
                 %s
 
-                璇风敓鎴愮粰鐢ㄦ埛鐪嬬殑鑷劧涓枃鍥炵瓟銆?
-                瑕佹眰锛?                - 鍙熀浜庣粨鏋滆璇濓紝涓嶈缂栭€狅紝涓嶈鎶婃病鏈夎繑鍥炵殑鏁版嵁璇存垚瀛樺湪銆?                - 濡傛灉缁撴灉涓虹┖锛屽繀椤绘槑纭啓鍑衡€滄病鏌ュ埌绗﹀悎鏉′欢鐨勬暟鎹€濄€?                - 濡傛灉浠诲姟绫诲瀷鏄?business_sql锛屽厛鐩存帴鍥炵瓟缁撹锛屽啀琛ュ厖鍏抽敭鏄庣粏鍜屽彛寰勮鏄庯紱涓嶈鍙繑鍥炰竴鍙ユ鎷€?                - 鍥炵瓟瑕佹瘮涓€鍙ヨ瘽鏇村畬鏁达細璇存槑鏌ュ埌澶氬皯鏉?澶氬皯绉嶅璞★紝骞剁偣鍑虹粨鏋滈噷鐨勪富瑕佸璞°€佸叧閿暟鍊笺€佹渶楂?鏈€浣?鏈€杩?寮傚父椤圭瓑鐢ㄦ埛鏈€鍙兘鍏冲績鐨勪俊鎭€?                - 鍙互鑷劧姒傛嫭锛屼笉瑕佹眰閫愯鍒楀嚭锛涗絾涓嶈婕忔帀鐢ㄦ埛闂涓殑鏍稿績缁村害锛屾瘮濡傚晢鍝併€佷粨搴撱€佸簱瀛樻暟閲忋€佸崟鍙枫€佹椂闂淬€佺姸鎬併€?                - 缁撴灉涓嶅鏃讹紝灏介噺澶氭彁鍑犱釜鍏蜂綋鍚嶇О鍜屾暟鍊硷紱缁撴灉寰堝鏃讹紝璇存槑浠ｈ〃鎬у璞″拰鏁翠綋鑼冨洿锛屼笉瑕佷娇鐢ㄦ病鏈変緷鎹殑鈥滅瓑鈥濇潵鎺╃洊缂哄け淇℃伅銆?                - 濡傛灉鏌ヨ璁″垝 answerShape=single_number锛岃鎶婅繑鍥炵殑鏍稿績鏁板€煎綋浣滅瓟妗堬紝涓嶈鎶婅繑鍥炶鏁板綋浣滀笟鍔℃暟閲忋€?                - 濡傛灉浠诲姟绫诲瀷鏄?analysis_advice锛屽湪缁撴灉鍩虹涓婅ˉ鍏呯畝鐭垎鏋愭垨寤鸿锛屼絾鍓嶆彁鏄粨鏋滃拰琛ュ厖鐗囨鐪熺殑鏀寔銆?
-                - 涓嶈鏆撮湶 SQL銆佸瓧娈靛悕銆佽〃鍚嶆垨鍐呴儴娴佺▼銆?
+                请生成给用户看的自然中文回答。
+                要求：
+                - 只基于结果说话，不要编造，不要把没有返回的数据说成存在。
+                - 如果结果为空，必须明确写出“没查到符合条件的数据”。
+                - 如果任务类型是 business_sql，先直接回答结论，再补充关键明细和口径说明；不要只返回一句概括。
+                - 回答要比一句话更完整：说明查到多少条/多少种对象，并点出结果里的主要对象、关键数值、最高/最低/最近/异常项等用户最可能关心的信息。
+                - 可以自然概括，不要求逐行列出；但不要漏掉用户问题中的核心维度，比如商品、仓库、库存数量、单号、时间、状态。
+                - 结果不多时，尽量多提几个具体名称和数值；结果很多时，说明代表性对象和整体范围，不要使用没有依据的“等”来掩盖缺失信息。
+                - 如果查询计划 answerShape=single_number，请把返回的核心数值当作答案，不要把返回行数当作业务数量。
+                - 如果任务类型是 analysis_advice，在结果基础上补充简短分析或建议，但前提是结果和补充片段真的支持。
+                - 不要暴露 SQL、字段名、表名或内部流程。
                 """.formatted(memoryContext, question, targetIntent, toJsonSnippet(businessSqlPlanPromptMap(queryPlan), 4000), sql, rowsSummary, rowsJson,
-                supplementaryContext == null || supplementaryContext.isBlank() ? "琛ュ厖涓氬姟鐗囨锛氭棤" : "琛ュ厖涓氬姟鐗囨锛歕n" + supplementaryContext);
+                supplementaryContext == null || supplementaryContext.isBlank() ? "补充业务片段：无" : "补充业务片段：\n" + supplementaryContext);
     }
 
     private String emptyBusinessSqlAnswer(String question, BusinessSqlPlan queryPlan) {
@@ -2786,9 +2806,9 @@ public class AgentChatService {
             return "";
         }
         if (isInventoryQuantityPlan(queryPlan)) {
-            return "鎸夎繖涓潯浠舵煡鍒帮細杩樻湁 " + formattedValue + " 涓€?;
+            return "按这个条件查到：还有 " + formattedValue + " 个。";
         }
-        return "鎸夎繖涓潯浠舵煡鍒帮細缁撴灉鏄?" + formattedValue + "銆?;
+        return "按这个条件查到：结果是 " + formattedValue + "。";
     }
 
     private Object firstAnswerValue(Map<String, Object> row) {
@@ -2854,7 +2874,7 @@ public class AgentChatService {
         if (rows == null || rows.isEmpty()) {
             return emptyBusinessSqlAnswer(question, queryPlan);
         }
-        return safeAnswer.isBlank() ? "鏌ヨ瀹屾垚銆? : safeAnswer;
+        return safeAnswer.isBlank() ? "查询完成。" : safeAnswer;
     }
 
     private Map<String, Object> businessSqlPlanPromptMap(BusinessSqlPlan plan) {
@@ -3015,9 +3035,9 @@ public class AgentChatService {
                                     String assistantAnswer,
                                     AgentChatResponse dataResponse) {
         /*
-         * 姣忚疆鍥炵瓟缁撴潫鍚庡啀缁存姢闀挎湡璁板繂锛?
-         * - 鍏堜粠鐪熷疄宸ュ叿/SQL缁撴灉閲屾彁鍙栦笟鍔″疄浣擄紱
-         * - 鍐嶆粴鍔ㄥ帇缂╂憳瑕侊紝璁╅暱瀵硅瘽涓嶄緷璧栧浐瀹氭潯鏁扮殑 recentMessages銆?
+         * 每轮回答结束后再维护长期记忆：
+         * - 先从真实工具/SQL结果里提取业务实体；
+         * - 再滚动压缩摘要，让长对话不依赖固定条数的 recentMessages。
          */
         rememberBusinessEntities(conversation, userId, dataResponse);
         try {
@@ -3163,9 +3183,9 @@ public class AgentChatService {
                 + firstNonBlankText(row, "supplierName", "inStatus", "applyInStatus", "receivedQuantity"))
                 .toLowerCase(java.util.Locale.ROOT);
         String entityType;
-        if (containsAny(typeText, "sale", "sales", "customer", "out", "瀹㈡埛", "閿€鍞?, "鍑哄簱")) {
+        if (containsAny(typeText, "sale", "sales", "customer", "out", "客户", "销售", "出库")) {
             entityType = "sales_order";
-        } else if (containsAny(typeText, "purchase", "supplier", "in", "渚涘簲鍟?, "閲囪喘", "鍏ュ簱")) {
+        } else if (containsAny(typeText, "purchase", "supplier", "in", "供应商", "采购", "入库")) {
             entityType = "purchase_order";
         } else {
             entityType = "order";
@@ -3238,7 +3258,7 @@ public class AgentChatService {
         String nextSummary = "";
         try {
             nextSummary = ollamaService.generateWithSystemPrompt(
-                    "浣犳槸 WMS AI 鍔╂墜鐨勪細璇濊蹇嗘暣鐞嗗櫒锛屽彧杈撳嚭鏇存柊鍚庣殑涓枃婊氬姩鎽樿銆?,
+                    "你是 WMS AI 助手的会话记忆整理器，只输出更新后的中文滚动摘要。",
                     buildSummaryRefreshPrompt(oldSummary, previousMessages, question, assistantAnswer)
             );
         } catch (Exception e) {
@@ -3258,25 +3278,25 @@ public class AgentChatService {
                                              String question,
                                              String assistantAnswer) {
         return """
-                宸叉湁婊氬姩鎽樿锛?
+                已有滚动摘要：
                 %s
 
-                鏈疆涔嬪墠鐨勬渶杩戝璇濓細
+                本轮之前的最近对话：
                 %s
 
-                鏈疆鐢ㄦ埛闂锛?
+                本轮用户问题：
                 %s
 
-                鏈疆鍔╂墜鍥炵瓟锛?
+                本轮助手回答：
                 %s
 
-                璇疯緭鍑烘洿鏂板悗鐨勬粴鍔ㄦ憳瑕併€傝姹傦細
-                - 淇濈暀鐢ㄦ埛褰撳墠鐩爣銆佸凡纭缁撹銆佸叧閿笟鍔″疄浣撱€侀噸瑕佹潯浠跺拰鏈В鍐充簨椤广€?
-                - 鍒犻櫎瀵掓殑銆侀噸澶嶈〃杈惧拰鏃犲叧缁嗚妭銆?
-                - 涓嶈缂栭€犳湰杞病鏈夊嚭鐜扮殑瀹㈡埛銆佷緵搴斿晢銆佸晢鍝併€佷粨搴撱€侀噾棰濇垨鏁伴噺銆?
-                - 鎺у埗鍦?600 瀛椾互鍐咃紝鍙緭鍑烘憳瑕佹鏂囥€?
+                请输出更新后的滚动摘要。要求：
+                - 保留用户当前目标、已确认结论、关键业务实体、重要条件和未解决事项。
+                - 删除寒暄、重复表达和无关细节。
+                - 不要编造本轮没有出现的客户、供应商、商品、仓库、金额或数量。
+                - 控制在 600 字以内，只输出摘要正文。
                 """.formatted(
-                oldSummary == null || oldSummary.isBlank() ? "鏃? : oldSummary,
+                oldSummary == null || oldSummary.isBlank() ? "无" : oldSummary,
                 formatMemory(previousMessages),
                 limit(question, 500),
                 limit(assistantAnswer, 1000)
@@ -3284,8 +3304,8 @@ public class AgentChatService {
     }
 
     private String fallbackSummary(String oldSummary, String question, String assistantAnswer) {
-        String turn = "鏈€杩戜竴杞細鐢ㄦ埛闂€? + limit(question, 180)
-                + "鈥濓紱鍔╂墜绛斺€? + limit(assistantAnswer, 260) + "鈥濄€?;
+        String turn = "最近一轮：用户问“" + limit(question, 180)
+                + "”；助手答“" + limit(assistantAnswer, 260) + "”。";
         if (oldSummary == null || oldSummary.isBlank()) {
             return turn;
         }
@@ -3302,15 +3322,15 @@ public class AgentChatService {
         if (correction == null || !correction.changed()) {
             return "";
         }
-        return "鎴戝厛鎸夆€? + correction.correctedQuestion() + "鈥濈悊瑙ｃ€俓n";
+        return "我先按“" + correction.correctedQuestion() + "”理解。\n";
     }
 
     /**
-     * 璁╁ぇ妯″瀷鍏堝垽鏂棶棰樺簲璇ヨ繘鍏ュ摢鏉′笟鍔￠€氶亾銆?
-     * 涓嶅仛鍏抽敭璇嶇‖鍖归厤锛屽畬鍏ㄦ寜闂璇箟鍜屼笂涓嬫枃鍒嗙被銆?
+     * 让大模型先判断问题应该进入哪条业务通道。
+     * 不做关键词硬匹配，完全按问题语义和上下文分类。
      */
     private RouteDecision decideInitialRoute(String question, String memoryContext) {
-        // 娓呴櫎绌虹櫧绗﹀拰鎹㈣绗?
+        // 清除空白符和换行符
         String normalized = question == null ? null : question.trim();
         if (normalized == null || normalized.isBlank()) {
             return fallbackRouteDecision("empty_question", "");
@@ -3435,8 +3455,8 @@ public class AgentChatService {
     }
 
     /**
-     * 鏋勫缓鎰忓浘璺敱鎻愮ず璇嶃€?
-     * 鏈€杩戣蹇嗗彧鐢ㄤ簬鐞嗚В涓婁笅鏂囷紝涓嶅弬涓庨棶棰樻敼鍐欙紝閬垮厤鍘嗗彶闂姹℃煋褰撳墠闂銆?
+     * 构建意图路由提示词。
+     * 最近记忆只用于理解上下文，不参与问题改写，避免历史问题污染当前问题。
      */
     private String buildInitialRoutePrompt(String question, String memoryContext) {
         return """
@@ -3449,38 +3469,68 @@ public class AgentChatService {
                 - If uncertain, keep confidence below 0.65 and choose the safest route.
                 - Do not invent a route and do not output prose outside JSON.
 
-                浣犻渶瑕佹牴鎹紒涓?WMS 鍦烘櫙鍒ゆ柇鐢ㄦ埛闂瑕佽繘鍏ュ摢鏉″唴閮ㄩ€氶亾銆?
-                鍙牴鎹涔夊垽鏂紝涓嶈渚濊禆鍥哄畾鍏抽敭璇嶈〃銆?
+                你需要根据企业 WMS 场景判断用户问题要进入哪条内部通道。
+                只根据语义判断，不要依赖固定关键词表。
 
                 Legacy note below may mention a plain route id; ignore that legacy output format and return the JSON object above.
 
-                general_chat锛?
-                鐢ㄦ埛鍙槸鍦ㄥ仛 WMS 鍔╂墜鍩虹浜や簰銆佽兘鍔涘挩璇€佷娇鐢ㄥ紩瀵硷紝鎴栬€呮彁鍑轰笌 WMS 鏃犲叧鐨勯棶棰樸€?
-                杩欑被闂涓嶉渶瑕佹煡鐭ヨ瘑搴擄紝涔熶笉闇€瑕佹煡鏁版嵁搴擄紝鍚庣画鐢?general_chat 鍋氱畝鐭洖搴旀垨鍩熷鎷掔瓟銆?
-                涓?WMS 鏃犲叧鐨勯棶棰樹篃杩斿洖 general_chat锛屼絾鍚庣画蹇呴』鎷掔瓟骞跺紩瀵煎洖 WMS锛屼笉鍏佽褰撴櫘閫氶棽鑱婂洖绛斻€?
+                general_chat：
+                用户只是在做 WMS 助手基础交互、能力咨询、使用引导，或者提出与 WMS 无关的问题。
+                这类问题不需要查知识库，也不需要查数据库，后续由 general_chat 做简短回应或域外拒答。
+                与 WMS 无关的问题也返回 general_chat，但后续必须拒答并引导回 WMS，不允许当普通闲聊回答。
 
-                business_sql锛?
-                鐢ㄦ埛鐨勬剰鍥炬槸璇诲彇绯荤粺閲岀殑鐪熷疄涓氬姟鏁版嵁锛屽苟涓旂瓟妗堝繀椤荤敱鏁版嵁搴撴煡璇㈢粨鏋滄敮鎾戙€?
-                杩欑被闂鐩存帴杩涘叆 text-to-SQL 閾捐矾锛屼笉棰勫厛妫€绱?RAG锛屽厛琛?schema 鍐嶈妯″瀷鐢熸垚 SQL锛屼笉鑳藉嚟绌哄洖绛斻€?
-                鍗充娇鐢ㄦ埛闂緱寰堝娉涳紝鍙鏄湪瑕佺郴缁熶腑宸叉湁涓氬姟瀵硅薄鐨勫悕鍗曘€佹槑缁嗐€佹暟閲忋€佺姸鎬併€侀噾棰濄€佹帓琛屾垨鏈€杩戞儏鍐碉紝涔熷睘浜?business_sql銆?
-                缂哄皯鏃堕棿鑼冨洿銆佷粨搴撴垨灞曠ず瀛楁涓嶆槸 general_chat 鐨勭悊鐢憋紝鍚庣画 SQL 閾捐矾浼氱敤榛樿瀛楁鍜?LIMIT 杩斿洖鍙煡缁撴灉銆?
+                business_sql：
+                用户的意图是读取系统里的真实业务数据，并且答案必须由数据库查询结果支撑。
+                这类问题直接进入 text-to-SQL 链路，不预先检索 RAG，先补 schema 再让模型生成 SQL，不能凭空回答。
+                即使用户问得很宽泛，只要是在要系统中已有业务对象的名单、明细、数量、状态、金额、排行或最近情况，也属于 business_sql。
+                缺少时间范围、仓库或展示字段不是 general_chat 的理由，后续 SQL 链路会用默认字段和 LIMIT 返回可查结果。
 
-                rag_chat锛?                鐢ㄦ埛鍦ㄩ棶鐭ヨ瘑銆佹祦绋嬨€佽鍒欍€佺郴缁熻鏄庢垨瀹炵幇璇存槑锛岀瓟妗堜緷璧栨枃妗ｈ祫鏂欒€屼笉鏄疄鏃舵暟鎹簱缁撴灉銆?                杩欑被闂鎵嶆绱?RAG 鏂囨。锛涘鏋?RAG 娌℃湁鍛戒腑锛屽悗缁敱澶фā鍨嬪湪涓嶇紪閫犺祫鏂欑殑鍓嶆彁涓嬭鏄庣己灏戜緷鎹垨杩介棶銆?                濡傛灉鐢ㄦ埛闂€滄煇涓氬姟鍦烘櫙搴旇鎬庝箞鍔?鎬庝箞澶勭悊/鎬庝箞鎿嶄綔/澶勭悊姝ラ/澶勭悊瑙勫垯/寮傚父娴佺▼鈥濓紝涓旀病鏈夎姹傛煡璇㈠綋鍓嶅摢浜涙暟鎹€佹暟閲忋€佸悕鍗曘€佹帓琛屾垨鍏蜂綋寮傚父鏄庣粏锛屼紭鍏堝垽涓?rag_chat銆?                杩欑被鈥滄€庝箞鍔炩€濇槸鍦ㄩ棶涓氬姟澶勭悊鍔炴硶锛屼笉绛変簬瑕佸熀浜庡疄鏃舵暟鎹仛璇婃柇銆?
-                analysis_advice锛?                鐢ㄦ埛瑕佸熀浜庣湡瀹炰笟鍔℃暟鎹仛瑙ｉ噴銆佸垽鏂€佽瘖鏂垨寤鸿锛岃€屼笉鏄彧瑕佸師濮嬫煡璇㈢粨鏋溿€?                杩欑被闂鍏堢敤宸ュ叿/SQL 鏌ョ湡瀹炴暟鎹紝鍐嶈澶фā鍨嬪垎鏋愶紱蹇呰鏃惰ˉ鍏?RAG 涓殑娴佺▼瑙勫垯鍜屼笟鍔″彛寰勩€?                鍙湁褰撶敤鎴锋槑纭鍒嗘瀽褰撳墠涓氬姟鏁版嵁銆佹壘鍘熷洜銆佽瘑鍒闄┿€佹瘮杈冭秼鍔裤€佺粰琛ヨ揣/璋冩嫧/澶勭疆寤鸿锛屾垨闂閲岄渶瑕佸厛鐭ラ亾鈥滃摢浜涘璞?澶氬皯鏁伴噺/褰撳墠鐘舵€佲€濇椂锛屾墠鍒や负 analysis_advice銆?
-                浼佷笟澶勭悊瑙勫垯锛?                - general_chat 鍙厑璁?WMS 鍩虹浜や簰銆佽兘鍔涜鏄庛€佷娇鐢ㄥ紩瀵煎拰鍩熷鎷掔瓟锛屼笉鍏佽寮€鏀惧紡闂茶亰銆?                - 鐪熷疄鏁版嵁鏌ヨ蹇呴』璧?business_sql锛屼笉瑕佸厛璧?RAG銆?                - 涓氬姟娴佺▼銆佽鍒欍€佺郴缁熻鏄庢墠璧?rag_chat銆?                - 闇€瑕佸湪鐪熷疄鏁版嵁鍩虹涓婄户缁仛鍒ゆ柇鎴栧缓璁椂璧?analysis_advice銆?                - 濡傛灉闂鍚屾椂鍖呭惈鐪熷疄鏁版嵁鍜屽垎鏋愬缓璁紝浼樺厛璧?analysis_advice锛涗絾濡傛灉鍙槸闂€滈亣鍒拌繖绉嶄笟鍔℃儏鍐垫€庝箞鍔?濡備綍澶勭悊鈥濓紝娌℃湁瑕佹眰鏌ュ綋鍓嶆暟鎹紝浠嶇劧璧?rag_chat銆?                - 濡傛灉褰撳墠闂鍑虹幇鈥滃畠銆佽繖涓€佸垰鎵嶉偅涓€佽瀹㈡埛銆佽渚涘簲鍟嗏€濈瓑鎸囦唬锛岃缁撳悎浼氳瘽涓婁笅鏂囬噷鐨勬渶杩戜笟鍔″疄浣撳垽鏂€氶亾銆?
-                妯＄硦闂鍒ゅ畾锛?                - 鍏堝垽鏂敤鎴疯鐨勬槸鈥滃埗搴?娴佺▼绛旀鈥濊繕鏄€滃綋鍓嶆暟鎹瓟妗堚€濄€?                - 闂鐞嗗姙娉曘€佹搷浣滄楠ゃ€佷笟鍔¤鍒欍€佸鎵?鍑哄叆搴?璋冩嫧/鐩樼偣娴佺▼锛屼笖娌℃湁鎸囧畾瑕佹煡褰撳墠璁板綍鎴栧綋鍓嶅簱瀛橈紝璧?rag_chat銆?                - 闂綋鍓嶅摢浜涘晢鍝?璁㈠崟/浠撳簱/瀹㈡埛瀛樺湪闂銆佹暟閲忔槸澶氬皯銆佷负浠€涔堝紓甯搞€侀闄╁澶с€佽浼樺厛澶勭悊璋侊紝璧?business_sql 鎴?analysis_advice銆?                - 鍙绛旀蹇呴』鍏堟煡璇㈡暟鎹簱鎵嶈兘鐭ラ亾鍏蜂綋瀵硅薄鎴栨暟鍊硷紝涓嶈兘璧?rag_chat銆?                - 鍙绛旀涓昏鏉ヨ嚜娴佺▼鏂囨。鎴栦笟鍔¤鍒欙紝鑰屼笉鏄疄鏃惰〃鏁版嵁锛屼笉鑳借蛋 analysis_advice銆?                - 濡傛灉纭疄鏃犳硶鍖哄垎锛屾妸 confidence 璁句负 0.64 浠ヤ笅锛岃蛋 general_chat锛岃鍚庣画鍥炵瓟鐢ㄤ竴鍙ヨ瘽杩介棶鐢ㄦ埛鏄鈥滄祦绋嬭鏄庘€濊繕鏄€滄煡褰撳墠鏁版嵁鍒嗘瀽鈥濄€?
-                鍒ゅ畾绀轰緥锛?                - 鈥滈攢鍞嚭搴撳簱瀛樹笉瓒虫€庝箞鍔烇紵鈥?=> rag_chat锛岀敤鎴烽棶澶勭悊娴佺▼锛屼笉鏄煡褰撳墠涓嶈冻鍟嗗搧銆?                - 鈥滈攢鍞嚭搴撳簱瀛樹笉瓒崇殑澶勭悊娴佺▼鏄粈涔堬紵鈥?=> rag_chat銆?                - 鈥滃摢浜涢攢鍞嚭搴撳簱瀛樹笉瓒筹紵鈥?=> business_sql锛岄渶瑕佹煡褰撳墠鏁版嵁鏄庣粏銆?                - 鈥滃垎鏋愪竴涓嬮攢鍞嚭搴撳簱瀛樹笉瓒崇殑鍘熷洜鍜屽鐞嗗缓璁€?=> analysis_advice锛岄渶瑕佸厛鏌ョ湡瀹炴暟鎹啀鍒嗘瀽銆?                - 鈥滃悎鑲ヤ竴鍙蜂粨搴撳瓨涓嶈冻鎬庝箞鍔烇紵鈥?=> 濡傛灉娌℃湁瑕佹眰鏌ュ綋鍓嶄笉瓒冲晢鍝侊紝浼樺厛 rag_chat锛涘鏋滀笂涓嬫枃姝ｅ湪鐪嬫煇鎵规煡璇㈢粨鏋滐紝鍙粨鍚堜笂涓嬫枃鍒?analysis_advice銆?                - 鈥滃悎鑲ヤ竴鍙蜂粨鍝簺鍟嗗搧搴撳瓨涓嶈冻锛屾€庝箞琛ワ紵鈥?=> analysis_advice锛岄渶瑕佹煡璇㈠綋鍓嶄笉瓒冲晢鍝佸苟缁欏缓璁€?
-                浼氳瘽涓婁笅鏂囷細
+                rag_chat：
+                用户在问知识、流程、规则、系统说明或实现说明，答案依赖文档资料而不是实时数据库结果。
+                这类问题才检索 RAG 文档；如果 RAG 没有命中，后续由大模型在不编造资料的前提下说明缺少依据或追问。
+                如果用户问“某业务场景应该怎么办/怎么处理/怎么操作/处理步骤/处理规则/异常流程”，且没有要求查询当前哪些数据、数量、名单、排行或具体异常明细，优先判为 rag_chat。
+                这类“怎么办”是在问业务处理办法，不等于要基于实时数据做诊断。
+
+                analysis_advice：
+                用户要基于真实业务数据做解释、判断、诊断或建议，而不是只要原始查询结果。
+                这类问题先用工具/SQL 查真实数据，再让大模型分析；必要时补充 RAG 中的流程规则和业务口径。
+                只有当用户明确要分析当前业务数据、找原因、识别风险、比较趋势、给补货/调拨/处置建议，或问题里需要先知道“哪些对象/多少数量/当前状态”时，才判为 analysis_advice。
+
+                企业处理规则：
+                - general_chat 只允许 WMS 基础交互、能力说明、使用引导和域外拒答，不允许开放式闲聊。
+                - 真实数据查询必须走 business_sql，不要先走 RAG。
+                - 业务流程、规则、系统说明才走 rag_chat。
+                - 需要在真实数据基础上继续做判断或建议时走 analysis_advice。
+                - 如果问题同时包含真实数据和分析建议，优先走 analysis_advice；但如果只是问“遇到这种业务情况怎么办/如何处理”，没有要求查当前数据，仍然走 rag_chat。
+                - 如果当前问题出现“它、这个、刚才那个、该客户、该供应商”等指代，要结合会话上下文里的最近业务实体判断通道。
+
+                模糊问题判定：
+                - 先判断用户要的是“制度/流程答案”还是“当前数据答案”。
+                - 问处理办法、操作步骤、业务规则、审批/出入库/调拨/盘点流程，且没有指定要查当前记录或当前库存，走 rag_chat。
+                - 问当前哪些商品/订单/仓库/客户存在问题、数量是多少、为什么异常、风险多大、该优先处理谁，走 business_sql 或 analysis_advice。
+                - 只要答案必须先查询数据库才能知道具体对象或数值，不能走 rag_chat。
+                - 只要答案主要来自流程文档或业务规则，而不是实时表数据，不能走 analysis_advice。
+                - 如果确实无法区分，把 confidence 设为 0.64 以下，走 general_chat，让后续回答用一句话追问用户是要“流程说明”还是“查当前数据分析”。
+
+                判定示例：
+                - “销售出库库存不足怎么办？” => rag_chat，用户问处理流程，不是查当前不足商品。
+                - “销售出库库存不足的处理流程是什么？” => rag_chat。
+                - “哪些销售出库库存不足？” => business_sql，需要查当前数据明细。
+                - “分析一下销售出库库存不足的原因和处理建议” => analysis_advice，需要先查真实数据再分析。
+                - “合肥一号仓库存不足怎么办？” => 如果没有要求查当前不足商品，优先 rag_chat；如果上下文正在看某批查询结果，可结合上下文判 analysis_advice。
+                - “合肥一号仓哪些商品库存不足，怎么补？” => analysis_advice，需要查询当前不足商品并给建议。
+
+                会话上下文：
                 %s
 
-                褰撳墠鐢ㄦ埛闂锛?
+                当前用户问题：
                 %s
                 """.formatted(memoryContext, question);
     }
 
     /**
-     * 娓呮礂妯″瀷璺敱缁撴灉銆?
-     * 鍙帴鍙?AgentConstants 涓畾涔夌殑鏍囧噯 route锛涙棫鍒悕鍜屾ā绯婂叧閿瘝涓嶅啀鍏煎銆?
+     * 清洗模型路由结果。
+     * 只接受 AgentConstants 中定义的标准 route；旧别名和模糊关键词不再兼容。
      */
     private String normalizeInitialRoute(String rawRoute) {
         if (rawRoute == null) {
@@ -3647,7 +3697,7 @@ public class AgentChatService {
                     buildRagPrompt(question, memoryContext, chunks)
             );
             if (nonStreamAnswer == null || nonStreamAnswer.isBlank()) {
-                throw new BusinessException("RAG 闂瓟妯″瀷娌℃湁杩斿洖鏂囨湰鍐呭锛岃妫€鏌?Ollama 妯″瀷鐘舵€佸拰 RAG 鎻愮ず璇嶆棩蹇椼€?);
+                throw new BusinessException("RAG 问答模型没有返回文本内容，请检查 Ollama 模型状态和 RAG 提示词日志。");
             }
             emitToSink(nonStreamAnswer, onChunk);
             return nonStreamAnswer;
@@ -3678,7 +3728,7 @@ public class AgentChatService {
 
         String nonStreamAnswer = ollamaService.generateWithSystemPrompt(RAG_MISSING_SYSTEM_PROMPT, prompt);
         if (nonStreamAnswer == null || nonStreamAnswer.isBlank()) {
-            throw new BusinessException("RAG 鏈懡涓悗妯″瀷娌℃湁杩斿洖鏂囨湰鍐呭锛岃妫€鏌?Ollama 妯″瀷鐘舵€佸拰 RAG 缂鸿祫鏂欐彁绀鸿瘝鏃ュ織銆?);
+            throw new BusinessException("RAG 未命中后模型没有返回文本内容，请检查 Ollama 模型状态和 RAG 缺资料提示词日志。");
         }
         emitToSink(nonStreamAnswer, onChunk);
         return nonStreamAnswer;
@@ -3716,7 +3766,7 @@ public class AgentChatService {
             log.warn("General non-stream answer failed, question={}", truncate(question, 120), e);
         }
 
-        throw new BusinessException("Ollama 妯″瀷娌℃湁杩斿洖鏂囨湰鍐呭锛岃妫€鏌ユā鍨嬫槸鍚︽甯歌繍琛屻€佹ā鍨嬪悕绉版槸鍚︽纭紝鎴栨煡鐪嬪悗绔?Ollama 璋冪敤鏃ュ織銆?);
+        throw new BusinessException("Ollama 模型没有返回文本内容，请检查模型是否正常运行、模型名称是否正确，或查看后端 Ollama 调用日志。");
     }
 
     private void emitToSink(String text, Consumer<String> onChunk) {
@@ -3731,70 +3781,70 @@ public class AgentChatService {
 
     private String buildRagPrompt(String question, String memoryContext, List<RetrievedChunk> chunks) {
         return """
-                浼氳瘽涓婁笅鏂囷細
+                会话上下文：
                 %s
 
-                妫€绱㈠埌鐨勭煡璇嗙墖娈碉細
+                检索到的知识片段：
                 %s
 
-                鐢ㄦ埛闂锛?
+                用户问题：
                 %s
 
-                璇风敤鑷劧銆佹竻妤氱殑涓枃鍥炵瓟锛屽儚涓€浣嶇啛鎮変粨鍌ㄤ笟鍔＄殑鍚屼簨鍦ㄨВ閲婇棶棰樸€?
-                椋庢牸瑕佹眰锛?
-                - 涓嶈鏈烘濂楃敤鈥滄牴鎹祫鏂?缁间笂/棣栧厛鍏舵鏈€鍚庘€濊繖绫绘ā鏉胯瘽鏈€?
-                - 涓嶈澶嶈鐭ヨ瘑鐗囨锛屼笉瑕佸爢姒傚康锛涙妸璧勬枡缈昏瘧鎴愮敤鎴疯兘鐩存帴鐞嗚В鍜屾搷浣滅殑璇濄€?
-                - 濡傛灉閫傚悎鍒嗙偣璇存槑锛岀敤鐭彞鍒嗙偣锛涘鏋滈棶棰樺緢绠€鍗曪紝灏辩敤涓€涓ゅ彞璇濊嚜鐒跺洖澶嶃€?
-                - 濡傛灉璧勬枡涓嶈冻锛屽潶鐧借鏄庣己浠€涔堬紝骞剁粰涓€涓彲鎵ц鐨勪笅涓€姝ャ€?
-                - 璇皵涓撲笟銆佽交鏉俱€佹俯鏌斻€?
+                请用自然、清楚的中文回答，像一位熟悉仓储业务的同事在解释问题。
+                风格要求：
+                - 不要机械套用“根据资料/综上/首先其次最后”这类模板话术。
+                - 不要复读知识片段，不要堆概念；把资料翻译成用户能直接理解和操作的话。
+                - 如果适合分点说明，用短句分点；如果问题很简单，就用一两句话自然回复。
+                - 如果资料不足，坦白说明缺什么，并给一个可执行的下一步。
+                - 语气专业、轻松、温柔。
                 """.formatted(memoryContext, formatChunksForPrompt(chunks, answerMaxChunks, answerChunkChars), question);
     }
 
     private String buildRagMissingPrompt(String question, String memoryContext) {
         return """
-                浼氳瘽涓婁笅鏂囷細
+                会话上下文：
                 %s
 
-                RAG 妫€绱㈢粨鏋滐細
-                鏈绱㈠埌鍙敤鐭ヨ瘑鐗囨銆?
+                RAG 检索结果：
+                未检索到可用知识片段。
 
-                鐢ㄦ埛闂锛?
+                用户问题：
                 %s
 
-                璇风敓鎴愮粰鐢ㄦ埛鐪嬬殑鑷劧鍥炵瓟銆?
-                瑕佹眰锛?
-                - 涓嶈璇粹€滅郴缁熷厹搴曗€濓紝涓嶈鍐掑厖宸茬粡璇诲埌鏂囨。銆?
-                - 鍏堝垽鏂綋鍓嶉棶棰樻湰韬槸涓嶆槸鏅€氬瘨鏆勩€佹劅璋€佸憡鍒垨闂茶亰锛涘鏋滄槸锛屽氨鐩存帴鑷劧瀵硅瘽锛屼笉瑕佹彁 RAG銆佺煡璇嗙墖娈垫垨缂哄皯璧勬枡銆?
-                - 濡傛灉闂鍦ㄩ棶鏈郴缁熶笟鍔℃祦绋嬨€佸姛鑳藉疄鐜般€佽〃缁撴瀯鎴?SQL 绀轰緥锛屾槑纭鏄庡綋鍓嶇煡璇嗗簱缂哄皯瀵瑰簲渚濇嵁锛屽苟鎻愮ず搴旇琛ュ厖鍝被鏂囨。銆?
-                - 濡傛灉闂鏄€氱敤浠撳偍姒傚康锛屽彲浠ョ粰閫氱敤瑙ｉ噴锛屼絾瑕佹彁閱掕繖涓嶆槸鍩轰簬褰撳墠绯荤粺鏂囨。銆?
-                - 涓嶈缂栭€犲疄鏃朵笟鍔℃暟鎹€佸崟鎹€佸簱瀛樸€佸鎴枫€佷緵搴斿晢鎴栭」鐩疄鐜扮粏鑺傘€?
-                - 鍥炵瓟淇濇寔绠€娲併€佽嚜鐒躲€佷腑鏂囥€?
+                请生成给用户看的自然回答。
+                要求：
+                - 不要说“系统兜底”，不要冒充已经读到文档。
+                - 先判断当前问题本身是不是普通寒暄、感谢、告别或闲聊；如果是，就直接自然对话，不要提 RAG、知识片段或缺少资料。
+                - 如果问题在问本系统业务流程、功能实现、表结构或 SQL 示例，明确说明当前知识库缺少对应依据，并提示应该补充哪类文档。
+                - 如果问题是通用仓储概念，可以给通用解释，但要提醒这不是基于当前系统文档。
+                - 不要编造实时业务数据、单据、库存、客户、供应商或项目实现细节。
+                - 回答保持简洁、自然、中文。
                 """.formatted(memoryContext, question);
     }
 
     private String buildGeneralPrompt(String question, String memoryContext) {
         return """
-                浼氳瘽涓婁笅鏂囷細
+                会话上下文：
                 %s
 
-                鐢ㄦ埛闂锛?
+                用户问题：
                 %s
 
-                璇风洿鎺ュ洖绛旂敤鎴枫€傝姹傦細
-                - 浣犲彧鑳藉鐞?WMS 浠撳偍绠＄悊绯荤粺鐩稿叧鐨勫熀纭€浜や簰銆佽兘鍔涗粙缁嶅拰浣跨敤寮曞銆?
-                - 闂€欍€佹劅璋€佸憡鍒€佹祴璇曞姪鎵嬫槸鍚﹀湪绾挎椂锛屽彲浠ヨ嚜鐒跺洖搴旓紝骞剁畝鐭紩瀵肩敤鎴疯闂簱瀛樸€侀噰璐€侀攢鍞€佸叆搴撱€佸嚭搴撱€佽皟鎷ㄣ€佹姤琛ㄦ垨鐭ヨ瘑搴撻棶棰樸€?
-                - 濡傛灉鐢ㄦ埛璇㈤棶鍋氳彍銆佸ū涔愩€佸啓浣溿€佹梾娓搞€佸尰鐤椼€佹硶寰嬨€侀噾铻嶆垨鍏朵粬涓?WMS 鏃犲叧鐨勯棶棰橈紝瑕佺ぜ璨屾嫆缁濓紝涓嶈鎻愪緵鍏蜂綋鍐呭銆?
-                - 濡傛灉鏄郴缁熻兘鍔涖€佷娇鐢ㄦ柟寮忋€佷笟鍔℃祦绋嬨€佽鍒欐垨鍔熻兘璇存槑锛岀敤 WMS 浠撳偍涓氬姟璇瑙ｉ噴銆?
-                - 濡傛灉闇€瑕佸疄鏃舵暟鎹簱缁撴灉锛屼笉瑕佺紪閫犳暟瀛楋紱鍙互璇存槑姝ｅ湪鎸夋暟鎹煡璇㈠鐞嗭紝鎴栨彁閱掔敤鎴疯ˉ鍏呭晢鍝併€佷粨搴撱€佹椂闂磋寖鍥寸瓑鏉′欢銆?
-                - 鍥炵瓟淇濇寔绠€娲併€佽嚜鐒躲€佷腑鏂囥€?
+                请直接回答用户。要求：
+                - 你只能处理 WMS 仓储管理系统相关的基础交互、能力介绍和使用引导。
+                - 问候、感谢、告别、测试助手是否在线时，可以自然回应，并简短引导用户询问库存、采购、销售、入库、出库、调拨、报表或知识库问题。
+                - 如果用户询问做菜、娱乐、写作、旅游、医疗、法律、金融或其他与 WMS 无关的问题，要礼貌拒绝，不要提供具体内容。
+                - 如果是系统能力、使用方式、业务流程、规则或功能说明，用 WMS 仓储业务语境解释。
+                - 如果需要实时数据库结果，不要编造数字；可以说明正在按数据查询处理，或提醒用户补充商品、仓库、时间范围等条件。
+                - 回答保持简洁、自然、中文。
                 """.formatted(memoryContext, question);
     }
 
     /**
-     * 娣峰悎妫€绱紙RRF + BGE-Reranker锛夈€?
-     * 鍏堢敤鏌ヨ鏀瑰啓缁撴灉鍋?Elasticsearch 鍏抽敭璇嶆绱紙澶氳矾 query 鍚勮嚜浜х敓涓€涓帓搴忓垪琛級锛?
-     * 鍐嶇敤鏀瑰啓涓婚棶棰樺仛 PGvector 璇箟妫€绱紝鐒跺悗閫氳繃 RRF 铻嶅悎澶氳矾鎺掑簭缁撴灉锛?
-     * 鎺ョ潃鐢?BGE-Reranker 鍋氳涔夐噸鎺掞紝鏈€鍚庡洖琛?MySQL 鍙栫埗鍒囩墖琛ュ厖涓婁笅鏂囥€?
+     * 混合检索（RRF + BGE-Reranker）。
+     * 先用查询改写结果做 Elasticsearch 关键词检索（多路 query 各自产生一个排序列表），
+     * 再用改写主问题做 PGvector 语义检索，然后通过 RRF 融合多路排序结果，
+     * 接着用 BGE-Reranker 做语义重排，最后回表 MySQL 取父切片补充上下文。
      */
     private List<RetrievedChunk> retrieveForBusinessSql(QueryRewriteResult rewrite) {
         return retrieveForBusinessSqlWithStatus(rewrite).chunks();
@@ -3829,14 +3879,14 @@ public class AgentChatService {
         String base = firstNonBlank(enriched, original);
         result.setOriginalQuery(original);
         result.setEnrichedQuery(firstNonBlank(base, original)
-                + "\n妫€绱㈢洰鏍囷細鏁版嵁搴?schema銆佽〃缁撴瀯銆佸瓧娈佃鏄庛€佸瓧娈垫灇涓俱€佺姸鎬佸彛寰勩€佸閿叧绯汇€佸叧鑱旇〃銆丼QL 绀轰緥銆?);
-        result.setStepBackQuestion("WMS 鏁版嵁搴?schema SQL 绀轰緥 琛ㄥ瓧娈?鐘舵€佹灇涓?鍏宠仈鍏崇郴");
+                + "\n检索目标：数据库 schema、表结构、字段说明、字段枚举、状态口径、外键关系、关联表、SQL 示例。");
+        result.setStepBackQuestion("WMS 数据库 schema SQL 示例 表字段 状态枚举 关联关系");
         if (rewrite != null && rewrite.getSubQuestions() != null) {
             result.setSubQuestions(rewrite.getSubQuestions().stream().limit(2).toList());
         }
         result.setVariants(List.of(
-                original + " schema 琛ㄧ粨鏋?瀛楁",
-                original + " SQL 绀轰緥 鐘舵€佹灇涓?鍏宠仈琛?
+                original + " schema 表结构 字段",
+                original + " SQL 示例 状态枚举 关联表"
         ));
         return result;
     }
@@ -3855,19 +3905,19 @@ public class AgentChatService {
         String content = lowerJoined(chunk.getFileName(), chunk.getTitle(), chunk.getText());
         int score = 0;
 
-        if (containsAny(metadata, "schema", "sql_example", "sql-example", "sql", "ddl", "table", "瀛楁", "琛ㄧ粨鏋?, "鏋氫妇")) {
+        if (containsAny(metadata, "schema", "sql_example", "sql-example", "sql", "ddl", "table", "字段", "表结构", "枚举")) {
             score += 90;
         }
-        if (containsAny(content, "schema", "sql绀轰緥", "sql 绀轰緥", "create table", "select ", "琛ㄥ悕锛?, "鍏抽敭瀛楁", "鐘舵€佸瓧娈?, "鍏宠仈琛?, "璁＄畻鍙ｅ緞")) {
+        if (containsAny(content, "schema", "sql示例", "sql 示例", "create table", "select ", "表名：", "关键字段", "状态字段", "关联表", "计算口径")) {
             score += 70;
         }
         if (chunk.getRelatedTables() != null && !chunk.getRelatedTables().isEmpty()) {
             score += 35;
         }
-        if (containsAny(content, "status", "鐘舵€?, "鏋氫妇", "order_no", "in_no", "out_no", "transfer_no", "take_no", "source_no")) {
+        if (containsAny(content, "status", "状态", "枚举", "order_no", "in_no", "out_no", "transfer_no", "take_no", "source_no")) {
             score += 25;
         }
-        if (containsAny(content, "娴佺▼", "鎿嶄綔姝ラ", "椤甸潰", "鎸夐挳") && !containsAny(content, "琛ㄥ悕锛?, "鍏抽敭瀛楁", "sql", "schema")) {
+        if (containsAny(content, "流程", "操作步骤", "页面", "按钮") && !containsAny(content, "表名：", "关键字段", "sql", "schema")) {
             score -= 25;
         }
         return score;
@@ -4024,9 +4074,9 @@ public class AgentChatService {
     }
 
     /**
-     * Reciprocal Rank Fusion (RRF) 铻嶅悎澶氳矾鎺掑簭缁撴灉銆?
-     * RRF 鍏紡锛歴core(d) = 危(1 / (k + rank_i(d)))锛屽叾涓?k=60
-     * 鍚屼竴鐗囨鍑虹幇鍦ㄨ秺澶氭帓搴忓垪琛ㄤ腑涓旀帓鍚嶈秺闈犲墠锛屽緱鍒嗚秺楂樸€?
+     * Reciprocal Rank Fusion (RRF) 融合多路排序结果。
+     * RRF 公式：score(d) = Σ(1 / (k + rank_i(d)))，其中 k=60
+     * 同一片段出现在越多排序列表中且排名越靠前，得分越高。
      */
     private List<RetrievedChunk> rrfFusion(List<List<RetrievedChunk>> rankedLists, int topK) {
         if (rankedLists == null || rankedLists.isEmpty()) {
@@ -4073,9 +4123,9 @@ public class AgentChatService {
     }
 
     /**
-     * 鐖跺瓙鍒囩墖涓婁笅鏂囨墿灞曘€?
-     * ES/PGvector 鍛戒腑鐨勬槸瀛愬垏鐗囷紝瀛愬垏鐗囬€傚悎绮惧噯鍙洖锛涜繖閲屾牴鎹?parentChunkId 鍥炶〃 MySQL锛?
-     * 鎶婄埗鍒囩墖姝ｆ枃琛ュ埌鍛戒腑瀛愬垏鐗囧墠鍚庢枃涓紝浜ょ粰 LLM 鏃舵棦鏈夊懡涓偣锛屼篃鏈夊畬鏁翠笟鍔′笂涓嬫枃銆?
+     * 父子切片上下文扩展。
+     * ES/PGvector 命中的是子切片，子切片适合精准召回；这里根据 parentChunkId 回表 MySQL，
+     * 把父切片正文补到命中子切片前后文中，交给 LLM 时既有命中点，也有完整业务上下文。
      */
     private List<RetrievedChunk> enrichWithParentChunks(List<RetrievedChunk> childChunks) {
         if (childChunks == null || childChunks.isEmpty()) {
@@ -4148,11 +4198,11 @@ public class AgentChatService {
         if (safeParent.isBlank() || safeParent.equals(safeChild)) {
             return safeChild;
         }
-        return "鍛戒腑瀛愬垏鐗囷細\n" + safeChild + "\n\n鐖跺垏鐗囦笂涓嬫枃锛歕n" + safeParent;
+        return "命中子切片：\n" + safeChild + "\n\n父切片上下文：\n" + safeParent;
     }
 
     /**
-     * 鍚堝苟鍚屼竴鐗囨鐨勫彫鍥炴潵婧愶紝渚嬪 elasticsearch + pgvector銆?
+     * 合并同一片段的召回来源，例如 elasticsearch + pgvector。
      */
     private String mergeSource(String left, String right) {
         String safeLeft = left == null ? "" : left;
@@ -4167,10 +4217,12 @@ public class AgentChatService {
     }
 
     /**
-     * 鏍煎紡鍖栫煭鏈熶細璇濊蹇嗐€?     * 鎺у埗姣忔潯娑堟伅闀垮害锛岄伩鍏嶆彁绀鸿瘝杩囬暱銆?     */
+     * 格式化短期会话记忆。
+     * 控制每条消息长度，避免提示词过长。
+     */
     private String formatMemory(List<AgentMessage> memory) {
         if (memory == null || memory.isEmpty()) {
-            return "鏃?;
+            return "无";
         }
         StringBuilder builder = new StringBuilder();
         for (AgentMessage message : memory) {
@@ -4186,20 +4238,20 @@ public class AgentChatService {
                                             List<AgentEntityMemory> entityMemory,
                                             List<AgentMessage> recentMessages) {
         /*
-         * 鎽樿銆佸疄浣撱€佹渶杩戞秷鎭垎寮€鍛堢幇锛岄伩鍏嶆ā鍨嬫妸鍘嗗彶闂彞褰撴垚褰撳墠闂锛?
-         * 鍚屾椂璁┾€滃畠/杩欎釜/鍒氭墠閭ｄ釜鈥濊兘浼樺厛鎸囧悜鏈€杩戝嚭鐜扮殑涓氬姟瀹炰綋銆?
+         * 摘要、实体、最近消息分开呈现，避免模型把历史问句当成当前问题，
+         * 同时让“它/这个/刚才那个”能优先指向最近出现的业务实体。
          */
         return """
-                婊氬姩鎽樿锛?
+                滚动摘要：
                 %s
 
-                鏈€杩戜笟鍔″疄浣擄細
+                最近业务实体：
                 %s
 
-                鏈€杩戝璇濓細
+                最近对话：
                 %s
                 """.formatted(
-                summary == null || summary.isBlank() ? "鏃? : tailLimit(summary, conversationSummaryMaxChars),
+                summary == null || summary.isBlank() ? "无" : tailLimit(summary, conversationSummaryMaxChars),
                 formatEntityMemory(entityMemory),
                 formatMemory(recentMessages)
         );
@@ -4207,11 +4259,11 @@ public class AgentChatService {
 
     private String formatEntityMemory(List<AgentEntityMemory> entityMemory) {
         if (entityMemory == null || entityMemory.isEmpty()) {
-            return "鏃?;
+            return "无";
         }
         StringBuilder builder = new StringBuilder();
 
-        // 鍘婚噸
+        // 去重
         Set<String> seen = new HashSet<>();
         int index = 0;
         for (AgentEntityMemory entity : entityMemory) {
@@ -4224,41 +4276,41 @@ public class AgentChatService {
             }
             builder.append('[').append(++index).append("] ")
                     .append(entityTypeLabel(entity.getEntityType()))
-                    .append("锛?)
+                    .append("：")
                     .append(firstNonBlank(entity.getEntityName(), entity.getEntityKey()))
-                    .append("锛屾爣璇?")
+                    .append("，标识=")
                     .append(entity.getEntityKey());
             if (entity.getSourceIntent() != null && !entity.getSourceIntent().isBlank()) {
-                builder.append("锛屾潵婧?").append(entity.getSourceIntent());
+                builder.append("，来源=").append(entity.getSourceIntent());
             }
             builder.append('\n');
             if (index >= entityMemoryLimit) {
                 break;
             }
         }
-        return builder.length() == 0 ? "鏃? : builder.toString();
+        return builder.length() == 0 ? "无" : builder.toString();
     }
 
     private String entityTypeLabel(String entityType) {
         return switch (entityType == null ? "" : entityType) {
-            case "supplier" -> "渚涘簲鍟?;
-            case "customer" -> "瀹㈡埛";
-            case "product" -> "鍟嗗搧";
-            case "warehouse" -> "浠撳簱";
-            case "location" -> "搴撲綅";
-            case "user" -> "鐢ㄦ埛/浜哄憳";
-            case "sales_order" -> "閿€鍞崟";
-            case "purchase_order" -> "閲囪喘鍗?;
-            case "stock_in" -> "鍏ュ簱鍗?;
-            case "stock_out" -> "鍑哄簱鍗?;
-            case "inventory_transfer" -> "璋冩嫧鍗?;
-            case "stock_take" -> "鐩樼偣鍗?;
-            case "order" -> "璁㈠崟";
-            default -> entityType == null ? "涓氬姟瀹炰綋" : entityType;
+            case "supplier" -> "供应商";
+            case "customer" -> "客户";
+            case "product" -> "商品";
+            case "warehouse" -> "仓库";
+            case "location" -> "库位";
+            case "user" -> "用户/人员";
+            case "sales_order" -> "销售单";
+            case "purchase_order" -> "采购单";
+            case "stock_in" -> "入库单";
+            case "stock_out" -> "出库单";
+            case "inventory_transfer" -> "调拨单";
+            case "stock_take" -> "盘点单";
+            case "order" -> "订单";
+            default -> entityType == null ? "业务实体" : entityType;
         };
     }
 
-    // 鎴彇瀛楃涓叉湯灏?
+    // 截取字符串末尾
     private String tailLimit(String value, int maxLength) {
         if (value == null) {
             return "";
@@ -4271,16 +4323,16 @@ public class AgentChatService {
     }
 
     /**
-     * 鏍煎紡鍖?RAG 妫€绱㈢墖娈点€?
-     * SQL 鐢熸垚鍜屾櫘閫氶棶绛旈兘浼氫娇鐢ㄨ繖涓笂涓嬫枃锛屽洜姝よ繖閲屼繚鐣欐枃浠跺悕銆佹爣棰樸€佹潵婧愬拰姝ｆ枃鎽樿銆?
+     * 格式化 RAG 检索片段。
+     * SQL 生成和普通问答都会使用这个上下文，因此这里保留文件名、标题、来源和正文摘要。
      */
     /**
-     * 鏍煎紡鍖?RAG 妫€绱㈢墖娈碉紝骞舵寜褰撳墠璋冪敤鍦烘櫙鎺у埗鐗囨鏁伴噺鍜屽崟鐗囨闀垮害銆?
-     * 鐖跺瓙鍒囩墖浼氭彁鍗囦笂涓嬫枃瀹屾暣搴︼紝浣嗙洿鎺ュ叏閮ㄥ缁欏皬妯″瀷瀹规槗瓒呰繃涓婁笅鏂囩獥鍙ｏ紝瀵艰嚧 Ollama 绌鸿緭鍑恒€?
+     * 格式化 RAG 检索片段，并按当前调用场景控制片段数量和单片段长度。
+     * 父子切片会提升上下文完整度，但直接全部塞给小模型容易超过上下文窗口，导致 Ollama 空输出。
      */
     private String formatChunksForPrompt(List<RetrievedChunk> chunks, int maxChunks, int maxChars) {
         if (chunks == null || chunks.isEmpty()) {
-            return "鏃?;
+            return "无";
         }
         StringBuilder builder = new StringBuilder();
         int safeMaxChunks = Math.max(1, maxChunks);
@@ -4302,31 +4354,31 @@ public class AgentChatService {
                     .append(TextEncodingSanitizer.cleanForRagContext(chunk.getFileName()))
                     .append(" / ")
                     .append(TextEncodingSanitizer.cleanForRagContext(chunk.getTitle()))
-                    .append(" / 鏉ユ簮锛?)
+                    .append(" / 来源：")
                     .append(nullToEmpty(chunk.getSource()))
                     .append('\n')
                     .append(limit(text, safeMaxChars))
                     .append("\n\n");
         }
         if (emitted == 0) {
-            return "鏃?;
+            return "无";
         }
         if (chunks.size() > emitted) {
-            builder.append("鍏朵綑 ").append(chunks.size() - emitted).append(" 涓綆浼樺厛绾ф垨浣庤川閲忕墖娈靛凡鐪佺暐銆俓n");
+            builder.append("其余 ").append(chunks.size() - emitted).append(" 个低优先级或低质量片段已省略。\n");
         }
         return builder.toString();
     }
 
     /**
-     * 绌哄瓧绗︿覆淇濇姢锛岄伩鍏嶆嫾鎺ユ彁绀鸿瘝鏃跺嚭鐜?null銆?
+     * 空字符串保护，避免拼接提示词时出现 null。
      */
     private String nullToEmpty(String value) {
         return value == null ? "" : value;
     }
 
     /**
-     * 鏂囨湰鎴柇宸ュ叿銆?
-     * 鎺у埗浼犵粰妯″瀷鐨勪笂涓嬫枃闀垮害锛屼繚鐣欏墠閮ㄩ珮鐩稿叧鍐呭銆?
+     * 文本截断工具。
+     * 控制传给模型的上下文长度，保留前部高相关内容。
      */
     private void logAgentStage(String flow, long startedAt, String stage, String detail) {
         log.info("[Agent][{}] {} (+{}ms) {}", flow, stage, System.currentTimeMillis() - startedAt, detail);
@@ -4338,7 +4390,7 @@ public class AgentChatService {
 
     private String formatChunksForTrace(List<RetrievedChunk> chunks) {
         if (chunks == null || chunks.isEmpty()) {
-            return "鏈绱㈠埌鐗囨";
+            return "未检索到片段";
         }
         StringBuilder builder = new StringBuilder();
         int size = Math.min(chunks.size(), 8);

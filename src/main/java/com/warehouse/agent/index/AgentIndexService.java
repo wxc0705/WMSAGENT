@@ -284,9 +284,9 @@ public class AgentIndexService {
             chunk.setChildChunkId(stringValue(source.get("childChunkId")));
             chunk.setDocumentId(longValue(source.get("documentId")));
             chunk.setParentChunkId(longValue(source.get("parentChunkId")));
-            chunk.setFileName(TextEncodingSanitizer.repairIfMojibake(stringValue(source.get("fileName"))));
-            chunk.setTitle(TextEncodingSanitizer.repairIfMojibake(stringValue(source.get("title"))));
-            chunk.setText(TextEncodingSanitizer.repairIfMojibake(stripElasticsearchHighlightTags(highlightOrText(hit, source))));
+            chunk.setFileName(TextEncodingSanitizer.cleanForRagContext(stringValue(source.get("fileName"))));
+            chunk.setTitle(TextEncodingSanitizer.cleanForRagContext(stringValue(source.get("title"))));
+            chunk.setText(TextEncodingSanitizer.cleanForRagContext(highlightOrText(hit, source)));
             fillMetadataFields(chunk, source);
             chunk.setSource("elasticsearch");
             chunk.setScore(doubleValue(hit.get("_score")));
@@ -316,13 +316,6 @@ public class AgentIndexService {
         return stringValue(source.get("text"));
     }
 
-    private String stripElasticsearchHighlightTags(String value) {
-        if (value == null || value.isBlank()) {
-            return value == null ? "" : value;
-        }
-        return value.replace("<em>", "").replace("</em>", "");
-    }
-
     private void fillFromMetadata(RetrievedChunk chunk, String metadataJson) {
         if (metadataJson == null || metadataJson.isBlank()) {
             return;
@@ -330,9 +323,9 @@ public class AgentIndexService {
         try {
             Map<String, Object> metadata = objectMapper.readValue(metadataJson, new TypeReference<>() {
             });
-            chunk.setFileName(TextEncodingSanitizer.repairIfMojibake(stringValue(metadata.get("fileName"))));
-            chunk.setTitle(TextEncodingSanitizer.repairIfMojibake(stringValue(metadata.get("title"))));
-            chunk.setText(TextEncodingSanitizer.repairIfMojibake(stringValue(metadata.get("text"))));
+            chunk.setFileName(TextEncodingSanitizer.cleanForRagContext(stringValue(metadata.get("fileName"))));
+            chunk.setTitle(TextEncodingSanitizer.cleanForRagContext(stringValue(metadata.get("title"))));
+            chunk.setText(TextEncodingSanitizer.cleanForRagContext(stringValue(metadata.get("text"))));
             fillMetadataFields(chunk, metadata);
         } catch (Exception e) {
             log.debug("Ignore invalid PGvector metadata json", e);
@@ -348,9 +341,9 @@ public class AgentIndexService {
         Map<String, Object> metadata = nested instanceof Map<?, ?> nestedMap
                 ? (Map<String, Object>) nestedMap
                 : Map.of();
-        chunk.setFileType(TextEncodingSanitizer.repairIfMojibake(stringValue(firstNonNull(source.get("fileType"), metadata.get("fileType")))));
-        chunk.setBusinessModule(TextEncodingSanitizer.repairIfMojibake(stringValue(firstNonNull(source.get("businessModule"), metadata.get("businessModule")))));
-        chunk.setDocCategory(TextEncodingSanitizer.repairIfMojibake(stringValue(firstNonNull(source.get("docCategory"), metadata.get("docCategory")))));
+        chunk.setFileType(TextEncodingSanitizer.cleanForRagContext(stringValue(firstNonNull(source.get("fileType"), metadata.get("fileType")))));
+        chunk.setBusinessModule(TextEncodingSanitizer.cleanForRagContext(stringValue(firstNonNull(source.get("businessModule"), metadata.get("businessModule")))));
+        chunk.setDocCategory(TextEncodingSanitizer.cleanForRagContext(stringValue(firstNonNull(source.get("docCategory"), metadata.get("docCategory")))));
         chunk.setRelatedTables(textList(firstNonNull(source.get("relatedTables"), metadata.get("relatedTables"))));
         chunk.setKeywords(textList(firstNonNull(source.get("keywords"), metadata.get("keywords"))));
     }
@@ -367,7 +360,7 @@ public class AgentIndexService {
             List<String> result = new ArrayList<>();
             for (Object item : iterable) {
                 if (item != null && !String.valueOf(item).isBlank()) {
-                    result.add(TextEncodingSanitizer.repairIfMojibake(String.valueOf(item).trim()));
+                    result.add(TextEncodingSanitizer.cleanForRagContext(String.valueOf(item).trim()));
                 }
             }
             return result;
@@ -377,7 +370,7 @@ public class AgentIndexService {
             return List.of();
         }
         return java.util.Arrays.stream(text.split("[,，、;；\\s]+"))
-                .map(TextEncodingSanitizer::repairIfMojibake)
+                .map(TextEncodingSanitizer::cleanForRagContext)
                 .filter(item -> item != null && !item.isBlank())
                 .toList();
     }
