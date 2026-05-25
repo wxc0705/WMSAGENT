@@ -1,5 +1,6 @@
 package com.warehouse.controller;
 
+import com.warehouse.common.PageResult;
 import com.warehouse.common.Result;
 import com.warehouse.dto.StockTakeDTO;
 import com.warehouse.dto.StockTakeItemUpdateDTO;
@@ -34,6 +35,20 @@ public class StockTakeController {
         return Result.success();
     }
 
+    @PostMapping("/approve/{id}")
+    public Result<Void> approve(@PathVariable Long id, HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("userId");
+        stockTakeService.approveStockTake(id, userId);
+        return Result.success();
+    }
+
+    @PostMapping("/reject/{id}")
+    public Result<Void> reject(@PathVariable Long id, @RequestParam String reason, HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("userId");
+        stockTakeService.rejectStockTake(id, userId, reason);
+        return Result.success();
+    }
+
     @PostMapping("/finish/{id}")
     public Result<Void> finish(@PathVariable Long id, HttpServletRequest request) {
         Long userId = (Long) request.getAttribute("userId");
@@ -42,11 +57,16 @@ public class StockTakeController {
     }
 
     @GetMapping("/list")
-    public Result<List<StockTakeVO>> list(@RequestParam(required = false) String search,
+    public Result<?> list(@RequestParam(required = false) String search,
                                           @RequestParam(required = false) String status,
                                           @RequestParam(required = false) Long warehouseId,
                                           @RequestParam(required = false) String startDate,
-                                          @RequestParam(required = false) String endDate) {
+                                          @RequestParam(required = false) String endDate,
+                                          @RequestParam(required = false) Integer page,
+                                          @RequestParam(required = false) Integer pageSize) {
+        if (PageResult.isPaged(page, pageSize)) {
+            return Result.success(stockTakeService.getStockTakePage(search, status, warehouseId, startDate, endDate, page, pageSize));
+        }
         List<StockTakeVO> stockTakes = stockTakeService.getStockTakeList(search, status, warehouseId, startDate, endDate);
         return Result.success(stockTakes);
     }

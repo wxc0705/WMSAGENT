@@ -1,5 +1,6 @@
 package com.warehouse.controller;
 
+import com.warehouse.common.PageResult;
 import com.warehouse.common.Result;
 import com.warehouse.entity.PurchaseOrder;
 import com.warehouse.entity.PurchaseOrderItem;
@@ -22,13 +23,18 @@ public class PurchaseOrderController {
     }
 
     @GetMapping("/list")
-    public Result<List<PurchaseOrder>> list(@RequestParam(required = false) String search,
+    public Result<?> list(@RequestParam(required = false) String search,
                                             @RequestParam(required = false) String status,
                                             @RequestParam(required = false) String inStatus,
                                             @RequestParam(required = false) Long supplierId,
                                             @RequestParam(required = false) Long warehouseId,
                                             @RequestParam(required = false) String startDate,
-                                            @RequestParam(required = false) String endDate) {
+                                            @RequestParam(required = false) String endDate,
+                                            @RequestParam(required = false) Integer page,
+                                            @RequestParam(required = false) Integer pageSize) {
+        if (PageResult.isPaged(page, pageSize)) {
+            return Result.success(purchaseOrderService.page(search, status, inStatus, supplierId, warehouseId, startDate, endDate, page, pageSize));
+        }
         return Result.success(purchaseOrderService.list(search, status, inStatus, supplierId, warehouseId, startDate, endDate));
     }
 

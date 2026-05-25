@@ -1,10 +1,15 @@
 package com.warehouse.service;
 
+import com.warehouse.common.BusinessException;
 import com.warehouse.common.RoleNormalizer;
+import com.warehouse.entity.PermissionGrant;
+import com.warehouse.mapper.PermissionMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,8 +39,12 @@ public class PermissionService {
             "reports"
     );
 
-    private final Map<String, Map<String, Set<String>>> permissionMap = createPermissionMap();
+    private final PermissionMapper permissionMapper;
     private final Map<String, List<PermissionNeed>> agentToolPermissions = createAgentToolPermissions();
+
+    public PermissionService(PermissionMapper permissionMapper) {
+        this.permissionMapper = permissionMapper;
+    }
 
     public String normalizeRole(String role) {
         return RoleNormalizer.normalize(role);
@@ -45,37 +54,83 @@ public class PermissionService {
         return "Administrator".equals(normalizeRole(role));
     }
 
-    public boolean hasPagePermission(String role, String page) {
-        String normalizedRole = normalizeRole(role);
-        String normalizedPage = normalizePage(page);
-        return isAdministrator(normalizedRole)
-                || permissionMap.getOrDefault(normalizedRole, Map.of()).containsKey(normalizedPage);
+    public List<String> rolesForUser(Long userId) {
+        LinkedHashSet<String> roles = new LinkedHashSet<>();
+        if (userId != null) {
+            permissionMapper.findActiveRoleNamesByUserId(userId)
+                    .forEach(role -> addRole(roles, role));
+        }
+        return List.copyOf(roles);
     }
 
-    public boolean hasActionPermission(String role, String page, String action) {
-        String normalizedRole = normalizeRole(role);
+    public String resolveEffectiveRole(String requestedRole, List<String> roles) {
+        List<String> normalizedRoles = roles == null ? List.of() : roles.stream()
+                .map(this::normalizeRole)
+                .filter(role -> role != null && !role.isBlank())
+                .distinct()
+                .toList();
+        String normalizedRequested = normalizeRole(requestedRole);
+        if (normalizedRequested != null && normalizedRoles.contains(normalizedRequested)) {
+            return normalizedRequested;
+        }
+        if (!normalizedRoles.isEmpty()) {
+            return normalizedRoles.get(0);
+        }
+        return null;
+    }
+
+    public boolean hasPagePermission(Long userId, String page) {
         String normalizedPage = normalizePage(page);
-        if (isAdministrator(normalizedRole)) {
+        List<String> roles = rolesForUser(userId);
+        if (containsAdministrator(roles)) {
             return true;
         }
-        return permissionMap.getOrDefault(normalizedRole, Map.of())
-                .getOrDefault(normalizedPage, Set.of())
-                .contains(action);
+        return permissionsForUser(userId, roles).containsKey(normalizedPage);
     }
 
-    public boolean canCallAgentTool(String role, String toolName) {
+    public boolean hasActionPermission(Long userId, String page, String action) {
+        String normalizedPage = normalizePage(page);
+        String normalizedAction = normalizeAction(action);
+        List<String> roles = rolesForUser(userId);
+        if (containsAdministrator(roles)) {
+            return true;
+        }
+        return permissionsForUser(userId, roles)
+                .getOrDefault(normalizedPage, Set.of())
+                .contains(normalizedAction);
+    }
+
+    public boolean canCallAgentTool(Long userId, String toolName) {
         if (toolName == null || toolName.isBlank()) {
             return false;
         }
-        if (isAdministrator(role)) {
+        if (containsAdministrator(rolesForUser(userId))) {
             return true;
         }
         List<PermissionNeed> needs = agentToolPermissions.get(toolName);
         if (needs == null || needs.isEmpty()) {
             return false;
         }
-        // Agent 工具权限必须映射到页面/动作权限，避免“页面不可见但 Agent 可查”的越权洞。
-        return needs.stream().allMatch(need -> hasActionPermission(role, need.page(), need.action()));
+        return needs.stream().allMatch(need -> hasActionPermission(userId, need.page(), need.action()));
+    }
+
+    @Transactional
+    public void replaceUserRoles(Long userId, List<String> roles) {
+        if (userId == null) {
+            throw new BusinessException("用户ID不能为空");
+        }
+        List<String> normalizedRoles = RoleNormalizer.normalizeAll(roles);
+        if (normalizedRoles.isEmpty()) {
+            throw new BusinessException("至少需要分配一个角色");
+        }
+        permissionMapper.deleteUserRoles(userId);
+        for (String role : normalizedRoles) {
+            Long roleId = permissionMapper.findRoleIdByName(role);
+            if (roleId == null) {
+                throw new BusinessException("角色不存在或已停用：" + role);
+            }
+            permissionMapper.insertUserRole(userId, roleId);
+        }
     }
 
     public Optional<PermissionNeed> resolveHttpPermission(String uri, String method) {
@@ -192,22 +247,55 @@ public class PermissionService {
         return Optional.empty();
     }
 
-    public Map<String, Object> snapshot(String role) {
-        String normalizedRole = normalizeRole(role);
-        Map<String, Set<String>> permissions = isAdministrator(normalizedRole)
-                ? permissionMap.getOrDefault("Administrator", Map.of())
-                : permissionMap.getOrDefault(normalizedRole, Map.of());
+    public Map<String, Object> snapshot(Long userId) {
+        List<String> roles = rolesForUser(userId);
+        String primaryRole = resolveEffectiveRole(null, roles);
+        Map<String, Set<String>> permissions = permissionsForUser(userId, roles);
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
-        snapshot.put("role", normalizedRole);
+        snapshot.put("role", primaryRole);
+        snapshot.put("roles", roles);
         snapshot.put("permissions", permissions);
-        snapshot.put("firstAccessibleRoute", firstAccessibleRoute(normalizedRole));
+        snapshot.put("firstAccessibleRoute", firstAccessibleRoute(permissions));
         return snapshot;
     }
 
-    private String firstAccessibleRoute(String role) {
+    private boolean containsAdministrator(List<String> roles) {
+        return roles != null && roles.stream().anyMatch(this::isAdministrator);
+    }
+
+    private Map<String, Set<String>> permissionsForUser(Long userId, List<String> roles) {
+        if (userId == null) {
+            return Map.of();
+        }
+        if (containsAdministrator(roles)) {
+            return allActivePermissions();
+        }
+        return toPermissionMap(permissionMapper.findPermissionsByUserId(userId));
+    }
+
+    private Map<String, Set<String>> allActivePermissions() {
+        return toPermissionMap(permissionMapper.findAllActivePermissions());
+    }
+
+    private Map<String, Set<String>> toPermissionMap(List<PermissionGrant> rows) {
+        Map<String, Set<String>> permissions = new LinkedHashMap<>();
+        if (rows == null) {
+            return permissions;
+        }
+        for (PermissionGrant row : rows) {
+            if (row == null || row.getPage() == null || row.getAction() == null) {
+                continue;
+            }
+            permissions.computeIfAbsent(normalizePage(row.getPage()), ignored -> new LinkedHashSet<>())
+                    .add(normalizeAction(row.getAction()));
+        }
+        return permissions;
+    }
+
+    private String firstAccessibleRoute(Map<String, Set<String>> permissions) {
         for (String page : ROUTE_ORDER) {
-            if (hasPagePermission(role, page)) {
+            if (permissions.containsKey(page)) {
                 return "/" + page;
             }
         }
@@ -231,6 +319,17 @@ public class PermissionService {
         };
     }
 
+    private String normalizeAction(String action) {
+        return action == null ? "" : action.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private void addRole(Set<String> roles, String role) {
+        String normalizedRole = normalizeRole(role);
+        if (normalizedRole != null && !normalizedRole.isBlank()) {
+            roles.add(normalizedRole);
+        }
+    }
+
     private String crudAction(String path, String method) {
         String normalizedMethod = method == null ? "" : method.toUpperCase(Locale.ROOT);
         if (path.contains("/add") || path.contains("/create")) {
@@ -244,65 +343,6 @@ public class PermissionService {
             return "delete";
         }
         return "view";
-    }
-
-    private Map<String, Map<String, Set<String>>> createPermissionMap() {
-        Map<String, Map<String, Set<String>>> map = new HashMap<>();
-        map.put("Administrator", rolePermissions(
-                entry("dashboard", "view"),
-                entry("chatAI", "view", "upload"),
-                entry("agentTrace", "view"),
-                entry("supplier", "add", "edit", "delete", "view"),
-                entry("customer", "add", "edit", "delete", "view"),
-                entry("product", "add", "edit", "delete", "view"),
-                entry("purchase", "add", "edit", "delete", "view", "approve"),
-                entry("sales", "add", "edit", "delete", "view", "approve"),
-                entry("warehouse", "add", "edit", "delete", "view"),
-                entry("location", "add", "edit", "delete", "view"),
-                entry("inventoryTransfer", "add", "edit", "delete", "view"),
-                entry("inventory", "add", "edit", "delete", "view"),
-                entry("inventoryCheck", "add", "edit", "delete", "view"),
-                entry("stockInApproval", "add", "approve", "view"),
-                entry("stockOutApproval", "add", "approve", "view"),
-                entry("system", "add", "edit", "delete", "view"),
-                entry("reports", "view")
-        ));
-        map.put("Purchasing Staff", rolePermissions(
-                entry("dashboard", "view"),
-                entry("chatAI", "view"),
-                entry("supplier", "add", "edit", "view"),
-                entry("product", "view"),
-                entry("warehouse", "view"),
-                entry("location", "view"),
-                entry("purchase", "add", "edit", "delete", "view"),
-                entry("stockInApproval", "add", "view"),
-                entry("reports", "view")
-        ));
-        map.put("Sales Staff", rolePermissions(
-                entry("dashboard", "view"),
-                entry("chatAI", "view"),
-                entry("customer", "add", "edit", "view"),
-                entry("product", "view"),
-                entry("warehouse", "view"),
-                entry("location", "view"),
-                entry("sales", "add", "edit", "delete", "view"),
-                entry("stockOutApproval", "add", "view"),
-                entry("reports", "view")
-        ));
-        map.put("Warehouse Staff", rolePermissions(
-                entry("dashboard", "view"),
-                entry("chatAI", "view"),
-                entry("product", "view"),
-                entry("warehouse", "add", "edit", "delete", "view"),
-                entry("location", "add", "edit", "delete", "view"),
-                entry("inventoryTransfer", "add", "edit", "delete", "view"),
-                entry("inventory", "add", "edit", "delete", "view"),
-                entry("inventoryCheck", "add", "edit", "delete", "view"),
-                entry("stockInApproval", "approve", "view"),
-                entry("stockOutApproval", "approve", "view"),
-                entry("reports", "view")
-        ));
-        return map;
     }
 
     private Map<String, List<PermissionNeed>> createAgentToolPermissions() {
@@ -327,19 +367,6 @@ public class PermissionService {
         map.put("create_replenishment_suggestion", List.of(need("purchase", "add")));
         map.put("create_transfer_suggestion", List.of(need("inventoryTransfer", "add")));
         return map;
-    }
-
-    @SafeVarargs
-    private Map<String, Set<String>> rolePermissions(Map.Entry<String, Set<String>>... entries) {
-        Map<String, Set<String>> map = new LinkedHashMap<>();
-        for (Map.Entry<String, Set<String>> entry : entries) {
-            map.put(entry.getKey(), entry.getValue());
-        }
-        return map;
-    }
-
-    private Map.Entry<String, Set<String>> entry(String page, String... actions) {
-        return Map.entry(page, Set.of(actions));
     }
 
     private PermissionNeed need(String page, String action) {

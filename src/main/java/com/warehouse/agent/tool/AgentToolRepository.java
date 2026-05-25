@@ -253,17 +253,7 @@ public class AgentToolRepository {
                    so.status,
                    so.out_status,
                    so.apply_out_status,
-                   CASE
-                       WHEN EXISTS (SELECT 1
-                                    FROM inventory_transfer tr
-                                    WHERE tr.status IN ('PENDING', 'APPROVED', 'PROCESSING')
-                                      AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')) THEN 'APPLIED'
-                       WHEN EXISTS (SELECT 1
-                                    FROM inventory_transfer tr
-                                    WHERE tr.status = 'DONE'
-                                      AND tr.remark LIKE CONCAT('销售单 ', so.order_no, ' 缺货调拨申请%')) THEN 'DONE'
-                       ELSE 'NOT_APPLY'
-                   END AS transfer_apply_status,
+                   COALESCE(transfer.tr_status, 'NOT_APPLY') AS transfer_apply_status,
                    so.order_date,
                    so.total_amount,
                    c.customer_name,
@@ -290,6 +280,17 @@ public class AgentToolRepository {
                 WHERE is_deleted = 0
                 GROUP BY order_id
             ) item ON item.order_id = so.id
+            LEFT JOIN (
+                SELECT
+                    REPLACE(REPLACE(tr.remark, '销售单 ', ''), ' 缺货调拨申请', '') AS ref_order_no,
+                    COALESCE(
+                        MAX(CASE WHEN tr.status IN ('PENDING', 'APPROVED', 'PROCESSING') THEN 'APPLIED' END),
+                        MAX(CASE WHEN tr.status = 'DONE' THEN 'DONE' END)
+                    ) AS tr_status
+                FROM inventory_transfer tr
+                WHERE tr.remark LIKE '销售单 % 缺货调拨申请%'
+                GROUP BY ref_order_no
+            ) transfer ON transfer.ref_order_no = so.order_no
             WHERE so.is_deleted = 0
               AND (:hasCustomerIds = 0 OR so.customer_id IN (:customerIds))
               AND (:hasWarehouseIds = 0 OR so.warehouse_id IN (:warehouseIds))

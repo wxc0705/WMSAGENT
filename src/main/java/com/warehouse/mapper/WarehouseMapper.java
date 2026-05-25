@@ -24,8 +24,6 @@ public interface WarehouseMapper {
 
     Warehouse findByCode(@Param("warehouseCode") String warehouseCode);
 
-    int updateWarehouseCode(@Param("id") Long id, @Param("warehouseCode") String warehouseCode);
-
     int insert(Warehouse warehouse);
 
     int update(Warehouse warehouse);

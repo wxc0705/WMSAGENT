@@ -14,6 +14,20 @@ public interface InventoryTransferMapper {
                                               @Param("startDate") String startDate,
                                               @Param("endDate") String endDate);
 
+    List<InventoryTransfer> selectPage(@Param("search") String search,
+                                       @Param("status") String status,
+                                       @Param("warehouseId") Long warehouseId,
+                                       @Param("startDate") String startDate,
+                                       @Param("endDate") String endDate,
+                                       @Param("limit") int limit,
+                                       @Param("offset") int offset);
+
+    long countByCondition(@Param("search") String search,
+                          @Param("status") String status,
+                          @Param("warehouseId") Long warehouseId,
+                          @Param("startDate") String startDate,
+                          @Param("endDate") String endDate);
+
     InventoryTransfer selectById(Long id);
 
     int insert(InventoryTransfer inventoryTransfer);

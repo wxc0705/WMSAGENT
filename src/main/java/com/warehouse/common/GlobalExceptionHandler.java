@@ -18,8 +18,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<Void>> handleBusinessException(BusinessException e) {
+        HttpStatus status = HttpStatus.resolve(e.getStatus());
+        if (status == null) {
+            status = HttpStatus.BAD_REQUEST;
+        }
         log.warn("业务异常: {}", e.getMessage());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Result.error(400, e.getMessage()));
+        return ResponseEntity.status(status).body(Result.error(status.value(), e.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

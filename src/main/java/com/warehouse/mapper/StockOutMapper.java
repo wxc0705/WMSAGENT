@@ -20,6 +20,24 @@ public interface StockOutMapper {
                                    @Param("startDate") String startDate,
                                    @Param("endDate") String endDate);
 
+    List<StockOut> findPage(@Param("search") String search,
+                            @Param("status") String status,
+                            @Param("sourceType") String sourceType,
+                            @Param("warehouseId") Long warehouseId,
+                            @Param("customerId") Long customerId,
+                            @Param("startDate") String startDate,
+                            @Param("endDate") String endDate,
+                            @Param("limit") int limit,
+                            @Param("offset") int offset);
+
+    long countByCondition(@Param("search") String search,
+                          @Param("status") String status,
+                          @Param("sourceType") String sourceType,
+                          @Param("warehouseId") Long warehouseId,
+                          @Param("customerId") Long customerId,
+                          @Param("startDate") String startDate,
+                          @Param("endDate") String endDate);
+
     StockOut findById(@Param("id") Long id);
 
     int countBySource(@Param("sourceType") String sourceType, @Param("sourceId") Long sourceId);

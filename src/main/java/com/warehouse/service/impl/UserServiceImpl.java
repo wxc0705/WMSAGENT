@@ -3,11 +3,13 @@ package com.warehouse.service.impl;
 import com.warehouse.common.BusinessException;
 import com.warehouse.common.JwtUtil;
 import com.warehouse.common.PasswordUtil;
+import com.warehouse.common.RoleNormalizer;
 import com.warehouse.dto.LoginDTO;
 import com.warehouse.dto.UserAddDTO;
 import com.warehouse.dto.UserUpdateDTO;
 import com.warehouse.entity.User;
 import com.warehouse.mapper.UserMapper;
+import com.warehouse.service.PermissionService;
 import com.warehouse.service.UserService;
 import com.warehouse.vo.LoginVO;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -15,24 +17,28 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Locale;
 
 @Service
 public class UserServiceImpl implements UserService {
 
+    private static final String DEFAULT_ROLE = "Warehouse Staff";
+
     private final UserMapper userMapper;
-
     private final JwtUtil jwtUtil;
-
     private final PasswordUtil passwordUtil;
-
     private final BCryptPasswordEncoder bCryptPasswordEncoder;
+    private final PermissionService permissionService;
 
-    public UserServiceImpl(UserMapper userMapper, JwtUtil jwtUtil, PasswordUtil passwordUtil, BCryptPasswordEncoder bCryptPasswordEncoder) {
+    public UserServiceImpl(UserMapper userMapper,
+                           JwtUtil jwtUtil,
+                           PasswordUtil passwordUtil,
+                           BCryptPasswordEncoder bCryptPasswordEncoder,
+                           PermissionService permissionService) {
         this.userMapper = userMapper;
         this.jwtUtil = jwtUtil;
         this.passwordUtil = passwordUtil;
         this.bCryptPasswordEncoder = bCryptPasswordEncoder;
+        this.permissionService = permissionService;
     }
 
     @Override
@@ -46,31 +52,36 @@ public class UserServiceImpl implements UserService {
 
         User user = userMapper.findByUsername(username);
         if (user == null) {
-            throw new BusinessException("用户不存在");
+            throw BusinessException.unauthorized("用户名或密码错误");
         }
 
         if (!bCryptPasswordEncoder.matches(password, user.getPassword())) {
-            throw new BusinessException("密码错误");
+            throw BusinessException.unauthorized("用户名或密码错误");
         }
 
         if (user.getStatus() == null || user.getStatus() != 1) {
-            throw new BusinessException("用户已被禁用");
+            throw BusinessException.unauthorized("用户已被禁用");
         }
 
-
-        String requestedRole = normalizeRole(loginDTO.getRole());
-        String actualRole = normalizeRole(user.getRole());
-        if (!isBlank(requestedRole) && !requestedRole.equals(actualRole)) {
-            throw new BusinessException("角色不匹配");
+        List<String> roles = permissionService.rolesForUser(user.getId());
+        if (roles.isEmpty()) {
+            throw BusinessException.unauthorized("用户未分配有效角色");
+        }
+        String requestedRole = RoleNormalizer.normalize(loginDTO.getRole());
+        if (!isBlank(requestedRole) && !roles.contains(requestedRole)) {
+            throw BusinessException.unauthorized("角色不匹配");
         }
 
-        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole());
+        String selectedRole = permissionService.resolveEffectiveRole(requestedRole, roles);
+        Integer authVersion = user.getAuthVersion() == null ? 0 : user.getAuthVersion();
+        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), selectedRole, authVersion);
 
         LoginVO loginVO = new LoginVO();
         loginVO.setToken(token);
         loginVO.setUserId(user.getId());
         loginVO.setUsername(user.getUsername());
-        loginVO.setRole(actualRole);
+        loginVO.setRole(selectedRole);
+        loginVO.setRoles(roles);
         return loginVO;
     }
 
@@ -90,13 +101,16 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException("用户名已存在");
         }
 
+        String role = normalizeOrDefault(userAddDTO.getRole(), DEFAULT_ROLE);
         User user = new User();
         user.setUsername(userAddDTO.getUsername().trim());
         user.setPassword(passwordUtil.encode(userAddDTO.getPassword()));
         user.setRealName(userAddDTO.getRealName());
-        user.setRole(normalizeRole(userAddDTO.getRole() != null ? userAddDTO.getRole() : "Warehouse Staff"));
+        user.setRole(role);
         user.setStatus(1);
+        user.setAuthVersion(0);
         userMapper.insert(user);
+        permissionService.replaceUserRoles(user.getId(), List.of(role));
     }
 
     @Override
@@ -109,10 +123,12 @@ public class UserServiceImpl implements UserService {
         if (user == null) {
             throw new BusinessException("用户不存在");
         }
+        String role = normalizeOrDefault(userUpdateDTO.getRole(), user.getRole());
         user.setRealName(userUpdateDTO.getRealName());
-        user.setRole(normalizeRole(userUpdateDTO.getRole()));
+        user.setRole(role);
         user.setStatus(userUpdateDTO.getStatus() == null ? user.getStatus() : userUpdateDTO.getStatus());
         userMapper.update(user);
+        permissionService.replaceUserRoles(user.getId(), List.of(role));
     }
 
     @Override
@@ -125,7 +141,7 @@ public class UserServiceImpl implements UserService {
         if (user == null) {
             throw new BusinessException("用户不存在");
         }
-        if ("Administrator".equals(normalizeRole(user.getRole())) && status == 0) {
+        if ("Administrator".equals(RoleNormalizer.normalize(user.getRole())) && status == 0) {
             throw new BusinessException("管理员账号不能禁用");
         }
         userMapper.updateStatus(id, status);
@@ -136,37 +152,12 @@ public class UserServiceImpl implements UserService {
         return userMapper.findByUsername(username);
     }
 
-    private String normalizeRole(String rawRole) {
-        if (rawRole == null) {
-            return null;
+    private String normalizeOrDefault(String rawRole, String defaultRole) {
+        String role = RoleNormalizer.normalize(rawRole);
+        if (isBlank(role)) {
+            role = RoleNormalizer.normalize(defaultRole);
         }
-
-        String role = rawRole.trim();
-        switch (role.toUpperCase(Locale.ROOT)) {
-            case "ADMIN":
-            case "ADMINISTRATOR":
-            case "系统管理员":
-            case "管理员":
-                return "Administrator";
-            case "WORKER":
-            case "WAREHOUSE":
-            case "WAREHOUSE_STAFF":
-            case "WAREHOUSE STAFF":
-            case "仓库专员":
-                return "Warehouse Staff";
-            case "PURCHASING":
-            case "PURCHASING_STAFF":
-            case "PURCHASING STAFF":
-            case "采购专员":
-                return "Purchasing Staff";
-            case "SALES":
-            case "SALES_STAFF":
-            case "SALES STAFF":
-            case "销售专员":
-                return "Sales Staff";
-            default:
-                return role;
-        }
+        return role;
     }
 
     private boolean isBlank(String value) {

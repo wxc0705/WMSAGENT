@@ -16,6 +16,24 @@ public interface PurchaseOrderMapper {
                                           @Param("startDate") String startDate,
                                           @Param("endDate") String endDate);
 
+    List<PurchaseOrder> selectPage(@Param("search") String search,
+                                   @Param("status") String status,
+                                   @Param("inStatus") String inStatus,
+                                   @Param("supplierId") Long supplierId,
+                                   @Param("warehouseId") Long warehouseId,
+                                   @Param("startDate") String startDate,
+                                   @Param("endDate") String endDate,
+                                   @Param("limit") int limit,
+                                   @Param("offset") int offset);
+
+    long countByCondition(@Param("search") String search,
+                          @Param("status") String status,
+                          @Param("inStatus") String inStatus,
+                          @Param("supplierId") Long supplierId,
+                          @Param("warehouseId") Long warehouseId,
+                          @Param("startDate") String startDate,
+                          @Param("endDate") String endDate);
+
     PurchaseOrder selectById(Long id);
 
     int insert(PurchaseOrder purchaseOrder);

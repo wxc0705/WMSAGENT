@@ -608,13 +608,24 @@ public class AgentChatService {
         long pipelineStarted = System.currentTimeMillis();
         String normalizedQuestion = nullToEmpty(question).trim();
         List<RetrievedChunk> effectiveChunks = retrievedChunks == null ? List.of() : retrievedChunks;
-        BusinessSqlPlan queryPlan = buildBusinessSqlPlan(
+        BusinessSqlPlan modelQueryPlan = buildBusinessSqlPlan(
                 normalizedQuestion,
                 userId,
                 role,
                 memoryContext,
                 targetIntent
         );
+        BusinessSqlPlan queryPlan = applyBusinessSqlSemanticPolicy(normalizedQuestion, modelQueryPlan, targetIntent);
+        boolean semanticPolicyApplied = modelQueryPlan != queryPlan;
+        if (semanticPolicyApplied) {
+            traceService.step(traceId, nextTraceStepNo(traceStepNo), "business_sql_semantic_policy",
+                    queryPlan.queryIntent(), "PREPROCESS", targetIntent, Map.of(
+                            "question", normalizedQuestion,
+                            "modelPlan", businessSqlPlanPromptMap(modelQueryPlan),
+                            "semanticPlan", businessSqlPlanPromptMap(queryPlan)
+                    ), toJsonSnippet(businessSqlPlanPromptMap(queryPlan), reactMaxObservationChars), null, null, 0,
+                    true, null, System.currentTimeMillis() - pipelineStarted);
+        }
         traceService.step(traceId, nextTraceStepNo(traceStepNo), "business_sql_preprocess",
                 queryPlan == null ? null : queryPlan.queryIntent(), "PREPROCESS", targetIntent, Map.of(
                         "questionRewrite", queryPlan == null ? normalizedQuestion : nullToEmpty(queryPlan.questionRewrite()),
@@ -622,7 +633,8 @@ public class AgentChatService {
                         "filterDimensions", queryPlan == null ? List.of() : queryPlan.filterDimensions(),
                         "groupByDimensions", queryPlan == null ? List.of() : queryPlan.groupByDimensions(),
                         "outputDimensions", queryPlan == null ? List.of() : queryPlan.outputDimensions(),
-                        "metrics", queryPlan == null ? List.of() : queryPlan.metrics()
+                        "metrics", queryPlan == null ? List.of() : queryPlan.metrics(),
+                        "semanticPolicyApplied", semanticPolicyApplied
                 ), queryPlan == null ? "" : toJsonSnippet(businessSqlPlanPromptMap(queryPlan), reactMaxObservationChars), null, null, 0,
                 true, null, System.currentTimeMillis() - pipelineStarted);
 
@@ -925,10 +937,19 @@ public class AgentChatService {
                 - filterDimensions 只写真正要落到 WHERE 的明确过滤维度，不能把“商品/仓库/库位/客户/供应商/用户”这类宽泛对象一律当过滤条件。
                 - groupByDimensions / outputDimensions 只写结果分组或返回列维度；当用户要求返回某类对象集合、排行、明细或统计时，目标对象通常更适合作为分组或返回列，而不是过滤条件。
                 - 宽泛但可查询的问题必须形成可执行计划：比如列出某类业务对象、查看某个对象的订单/库存/采购/销售情况，都不需要先追问展示字段。
+                - 必须正确识别相对时间：今天=CURDATE()当天；昨天=CURDATE()-1天；最近一周=从当前时间往前7天到当前时间；最近一个月=从当前时间往前1个月到当前时间；本月=本月1号到当前时间；上月=上个自然月。
+                - 如果用户明确说“最近一个月/最近一周/今天/本月”等时间范围，filterDimensions 必须包含 time，conditions 必须保留该时间条件，后续 SQL 必须落到 WHERE。
                 - 用户没有给时间范围时，表示按当前可查数据或最近记录查询；用户没有给仓库/商品/客户条件时，表示不按该维度过滤，用 LIMIT 控制返回量。
                 - 单据号、状态、时间表达、来源类型和库存流水业务类型是查询条件，不要把它们误写成商品或仓库实体。
                 - 如果问题已经足够明确，不要为了补字段、补时间范围或补仓库而追问。
                 - tablePlan 只能描述业务对象和维度关系，不能编造物理表名；真实表名只能由后续 schema 上下文决定。
+
+                WMS 高频业务口径：
+                - 用户问采购、销售、入库、出库、调拨或库存里的“商品/产品/货品/SKU + 哪些/名称/明细/列表/数量/有没有/汇总/排行”时，answerShape 不能是 single_number；必须按商品返回 detail_list 或 ranked_list。
+                - 这类商品名称与数量计划必须包含 groupByDimensions=["product"]，outputDimensions 至少包含 product_name、sku_code 和对应数量指标。
+                - 数量口径必须来自业务事实数量：采购=purchase_order_item.quantity，销售=sales_order_item.quantity，入库=stock_in_item.quantity，出库=stock_out_item.quantity，调拨=inventory_transfer_item.quantity，库存=inventory.stock_num 或 inventory.available_num。
+                - 单据数量/记录数只能作为辅助指标；除非用户明确问“单据数/记录数/多少张单”，不能用 COUNT 代替商品数量。
+                - 入库、出库如无明确待审批/驳回/处理中状态，默认统计已完成 DONE 口径。
                 """;
         String prompt = """
                 当前用户：
@@ -1026,6 +1047,259 @@ public class AgentChatService {
                 50,
                 nullToEmpty(raw)
         );
+    }
+
+    /**
+     * WMS 语义策略层。
+     * 这里把高频、容易被模型误写成 COUNT 的业务口径前置固化，避免完全依赖提示词。
+     */
+    private BusinessSqlPlan applyBusinessSqlSemanticPolicy(String question,
+                                                           BusinessSqlPlan plan,
+                                                           String targetIntent) {
+        if (!AgentConstants.INTENT_BUSINESS_SQL.equals(targetIntent)
+                && !AgentConstants.INTENT_ANALYSIS_ADVICE.equals(targetIntent)) {
+            return plan;
+        }
+        BusinessSqlPlan safePlan = plan == null ? fallbackBusinessSqlPlan(question, "semantic_policy_fallback") : plan;
+        for (WmsProductSummarySpec spec : wmsProductSummarySpecs()) {
+            if (isWmsProductSummaryQuestion(question, safePlan, spec)) {
+                return enrichWmsProductSummaryPlan(question, safePlan, spec);
+            }
+        }
+        return safePlan;
+    }
+
+    private List<WmsProductSummarySpec> wmsProductSummarySpecs() {
+        return List.of(
+                new WmsProductSummarySpec(
+                        "stock_in", "入库", "stock_in", "stock_in_item",
+                        "inbound_quantity", "stock_in_order_count", "last_inbound_time", true,
+                        List.of("入库", "收货", "到货", "stock_in", "inbound")
+                ),
+                new WmsProductSummarySpec(
+                        "stock_out", "出库", "stock_out", "stock_out_item",
+                        "outbound_quantity", "stock_out_order_count", "last_outbound_time", true,
+                        List.of("出库", "发货", "stock_out", "outbound")
+                ),
+                new WmsProductSummarySpec(
+                        "purchase_order", "采购", "purchase_order", "purchase_order_item",
+                        "purchase_quantity", "purchase_order_count", "last_purchase_time", false,
+                        List.of("采购", "采购单", "采购订单", "进货", "purchase")
+                ),
+                new WmsProductSummarySpec(
+                        "sales_order", "销售", "sales_order", "sales_order_item",
+                        "sales_quantity", "sales_order_count", "last_sale_time", false,
+                        List.of("销售", "销售单", "销售订单", "卖出", "售出", "sales")
+                ),
+                new WmsProductSummarySpec(
+                        "inventory_transfer", "调拨", "inventory_transfer", "inventory_transfer_item",
+                        "transfer_quantity", "transfer_order_count", "last_transfer_time", false,
+                        List.of("调拨", "转移", "移库", "inventory_transfer", "transfer")
+                ),
+                new WmsProductSummarySpec(
+                        "inventory", "库存", "inventory", "",
+                        "inventory_quantity", "inventory_row_count", "last_inventory_update_time", false,
+                        List.of("库存", "现存", "可用库存", "剩余", "inventory", "stock")
+                )
+        );
+    }
+
+    private boolean isWmsProductSummaryQuestion(String question,
+                                                BusinessSqlPlan plan,
+                                                WmsProductSummarySpec spec) {
+        String text = planQuestionText(question, plan);
+        boolean businessMatched = spec.markers().stream()
+                .anyMatch(marker -> marker != null && !marker.isBlank()
+                        && text.contains(marker.toLowerCase(java.util.Locale.ROOT)));
+        if (!businessMatched) {
+            return false;
+        }
+        boolean productTarget = containsAny(text, "商品", "产品", "货品", "sku", "product")
+                || planMentionsDimension(plan, "product");
+        boolean wantsDetailOrQuantity = containsAny(text,
+                "哪些", "哪个", "名称", "明细", "列表", "清单", "名单", "数量", "多少", "有没有", "有无", "汇总", "统计", "排行", "分别");
+        boolean pureProcessQuestion = containsAny(text, "流程", "步骤", "怎么操作", "如何操作", "怎么办", "规则")
+                && !containsAny(text, "当前", "哪些", "数量", "明细", "名单", "列表", "清单", "统计", "排行");
+        return productTarget && wantsDetailOrQuantity && !pureProcessQuestion;
+    }
+
+    private BusinessSqlPlan enrichWmsProductSummaryPlan(String question,
+                                                        BusinessSqlPlan plan,
+                                                        WmsProductSummarySpec spec) {
+        List<String> statusDimensions = spec.defaultDoneStatus() && shouldApplyDefaultDoneStatus(question, plan)
+                ? List.of("status")
+                : List.of();
+        List<String> filterDimensions = mergeNormalizedDimensions(plan.filterDimensions(),
+                questionOrPlanHasTime(question, plan) ? List.of("time") : List.of(),
+                statusDimensions);
+        List<String> groupByDimensions = mergeNormalizedDimensions(plan.groupByDimensions(), List.of("product"));
+        List<String> outputDimensions = mergeStrings(plan.outputDimensions(),
+                "product_name", "sku_code", spec.metric(), spec.orderCountMetric(), spec.timeMetric());
+        List<String> metrics = mergeStrings(plan.metrics(), spec.metric(), spec.orderCountMetric());
+        List<Map<String, Object>> entities = mergePlanMaps(plan.entities(),
+                semanticMap("type", spec.businessType(), "text", spec.label(), "required", false),
+                semanticMap("type", "product", "text", "商品", "required", false));
+        List<Map<String, Object>> conditions = new ArrayList<>(plan.conditions() == null ? List.of() : plan.conditions());
+        if (questionOrPlanHasTime(question, plan) && !planMapMentionsDimension(conditions, "time")) {
+            conditions.add(semanticMap("dimension", "time", "operator", "relative_range", "value", extractPrimaryTimeHint(question), "required", true));
+        }
+        if (spec.defaultDoneStatus() && shouldApplyDefaultDoneStatus(question, plan) && !planMapMentionsDimension(conditions, "status")) {
+            conditions.add(semanticMap("dimension", "status", "operator", "=", "value", "DONE", "required", true));
+        }
+        List<Map<String, Object>> tablePlan = mergePlanMaps(plan.tablePlan(),
+                semanticMap(
+                        "businessObject", spec.label() + "商品数量明细",
+                        "role", "fact",
+                        "joinDimensions", spec.itemTable().isBlank()
+                                ? List.of(spec.businessType(), "product", "warehouse")
+                                : List.of(spec.businessType(), spec.itemTable(), "product", "warehouse")
+                ));
+
+        return new BusinessSqlPlan(
+                spec.label() + "商品名称和数量查询",
+                firstNonBlank(plan.questionRewrite(), question),
+                planAnswerShape(plan, "single_number") || nullToEmpty(plan.answerShape()).isBlank()
+                        ? "detail_list"
+                        : plan.answerShape(),
+                metrics,
+                entities,
+                conditions,
+                filterDimensions,
+                groupByDimensions,
+                outputDimensions,
+                tablePlan,
+                spec.itemTable().isBlank() ? "SUM / GROUP BY" : "SUM / COUNT DISTINCT / GROUP BY",
+                firstNonBlank(plan.sort(), spec.metric() + " DESC, " + spec.timeMetric() + " DESC"),
+                normalizeBusinessSqlLimit(plan.limit(), 50),
+                plan.raw()
+        );
+    }
+
+    private String planQuestionText(String question, BusinessSqlPlan plan) {
+        StringBuilder sb = new StringBuilder();
+        appendIfPresent(sb, question);
+        if (plan != null) {
+            appendIfPresent(sb, plan.queryIntent());
+            appendIfPresent(sb, plan.questionRewrite());
+            appendTextList(sb, plan.metrics());
+            appendTextList(sb, plan.filterDimensions());
+            appendTextList(sb, plan.groupByDimensions());
+            appendTextList(sb, plan.outputDimensions());
+            appendPlanMapText(sb, plan.entities());
+            appendPlanMapText(sb, plan.conditions());
+            appendPlanMapText(sb, plan.tablePlan());
+        }
+        return sb.toString().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private boolean questionOrPlanHasTime(String question, BusinessSqlPlan plan) {
+        return containsAny(nullToEmpty(question), "今天", "昨天", "昨日", "本周", "上周", "本月", "上月", "最近", "近", "今年", "去年")
+                || planContainsDimension(plan == null ? List.of() : plan.filterDimensions(), "time")
+                || planMapMentionsDimension(plan == null ? List.of() : plan.conditions(), "time");
+    }
+
+    private boolean shouldApplyDefaultDoneStatus(String question, BusinessSqlPlan plan) {
+        String text = planQuestionText(question, plan);
+        if (containsAny(text, "待审批", "待审核", "待处理", "待确认", "未完成", "未入库", "未出库", "驳回", "拒绝", "新建", "处理中", "pending", "rejected", "new", "processing")) {
+            return false;
+        }
+        return true;
+    }
+
+    private String extractPrimaryTimeHint(String question) {
+        String safe = nullToEmpty(question);
+        if (safe.contains("最近一个月") || safe.contains("近一个月") || safe.contains("近30天")) {
+            return "最近一个月";
+        }
+        if (safe.contains("最近一周") || safe.contains("近一周") || safe.contains("近7天")) {
+            return "最近一周";
+        }
+        for (String marker : List.of("今天", "昨天", "昨日", "本周", "上周", "本月", "上月", "今年", "去年")) {
+            if (safe.contains(marker)) {
+                return marker;
+            }
+        }
+        return "用户指定时间范围";
+    }
+
+    private List<String> mergeNormalizedDimensions(List<String> base, List<String>... additions) {
+        LinkedHashSet<String> merged = new LinkedHashSet<>();
+        if (base != null) {
+            base.stream()
+                    .map(this::normalizeBusinessDimension)
+                    .filter(item -> !item.isBlank())
+                    .forEach(merged::add);
+        }
+        if (additions != null) {
+            for (List<String> additionList : additions) {
+                if (additionList == null) {
+                    continue;
+                }
+                additionList.stream()
+                        .map(this::normalizeBusinessDimension)
+                        .filter(item -> !item.isBlank())
+                        .forEach(merged::add);
+            }
+        }
+        return new ArrayList<>(merged);
+    }
+
+    private List<String> mergeStrings(List<String> base, String... additions) {
+        LinkedHashSet<String> merged = new LinkedHashSet<>();
+        if (base != null) {
+            base.stream()
+                    .filter(item -> item != null && !item.isBlank())
+                    .map(String::trim)
+                    .forEach(merged::add);
+        }
+        if (additions != null) {
+            for (String addition : additions) {
+                if (addition != null && !addition.isBlank()) {
+                    merged.add(addition.trim());
+                }
+            }
+        }
+        return new ArrayList<>(merged);
+    }
+
+    private List<Map<String, Object>> mergePlanMaps(List<Map<String, Object>> base,
+                                                    Map<String, Object>... additions) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        LinkedHashSet<String> seen = new LinkedHashSet<>();
+        if (base != null) {
+            for (Map<String, Object> item : base) {
+                if (item != null && !item.isEmpty() && seen.add(String.valueOf(item))) {
+                    result.add(item);
+                }
+            }
+        }
+        if (additions != null) {
+            for (Map<String, Object> addition : additions) {
+                if (addition != null && !addition.isEmpty() && seen.add(String.valueOf(addition))) {
+                    result.add(addition);
+                }
+            }
+        }
+        return result.stream().limit(30).toList();
+    }
+
+    private Map<String, Object> semanticMap(Object... keyValues) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        if (keyValues == null) {
+            return map;
+        }
+        for (int i = 0; i + 1 < keyValues.length; i += 2) {
+            Object key = keyValues[i];
+            if (key != null) {
+                map.put(String.valueOf(key), keyValues[i + 1]);
+            }
+        }
+        return map;
+    }
+
+    private int normalizeBusinessSqlLimit(int requestedLimit, int defaultLimit) {
+        int limit = requestedLimit <= 0 ? defaultLimit : requestedLimit;
+        return Math.max(1, Math.min(limit, 50));
     }
 
     private String normalizePlanIntent(String intent) {
@@ -1134,6 +1408,14 @@ public class AgentChatService {
                 - 宽泛查询也要直接查：列出对象集合时选主数据表的核心字段；查看某对象的业务情况时选相关事实表的最近记录、状态、数量、金额和关联对象字段。
                 - 不要因为用户没给时间范围、仓库、商品或“想看哪些字段”而追问；没有给出的过滤维度就不要写 WHERE，用 ORDER BY 和 LIMIT 控制结果。
                 - 实体候选里可能包含商品、仓库、库位、客户、供应商、用户、单据号、状态、时间和业务类型；只有 queryPlan 明确要求过滤时才把候选写入 WHERE。
+                - queryPlan 中出现 time 过滤条件时，SQL 必须在 WHERE 中加入相应时间条件，不能忽略。
+                - 相对时间必须按当前时间解释：最近一周=NOW() - INTERVAL 7 DAY 到 NOW()；最近一个月=NOW() - INTERVAL 1 MONTH 到 NOW()；本月=本月1号到 NOW()；上月=上个自然月。不要把“最近一个月”写成历史全量范围。
+                - 时间字段要选择与业务动作最相关的真实字段：入库/出库/订单/调拨/盘点优先使用该业务主表的业务发生时间、审核完成时间或 create_time；如果 schema 只有 create_time，则使用 create_time。
+                - 如果用户问的是“哪些/具体/明细/商品/客户/供应商/单据列表”，不要只返回 COUNT；必须返回能解释给用户看的对象字段和关键数值。
+                - 商品名称和数量类查询必须按商品维度 GROUP BY，并返回商品名称/SKU 和数量汇总；不能只 SELECT COUNT(*)。
+                - 采购/销售/入库/出库/调拨商品数量必须 JOIN 对应明细表并 SUM 明细 quantity：purchase_order_item、sales_order_item、stock_in_item、stock_out_item、inventory_transfer_item。
+                - 库存商品数量查询使用 inventory 主表，数量口径优先 SUM(stock_num) 或 SUM(available_num)，并按商品维度 GROUP BY。
+                - 如果查询计划的 status 条件是 DONE，SQL 必须在主表状态字段过滤 DONE；如果用户要求待审批/驳回/处理中，按用户状态改写，不要强行 DONE。
                 - 单据号应优先匹配 schema 中的 order_no、in_no、out_no、transfer_no、take_no、source_no 或 biz_no；状态应匹配 status/out_status/in_status/apply_*_status/approval_status 等真实字段。
                 - 用户/人员条件要区分创建人、审核人、审批人、操作人等语义，不能随便把用户 ID 塞到无关字段。
                 - 只有 schema 中完全找不到可查询对象，或用户使用无法从上下文解析的指代且没有任何实体候选时，才 needClarify=true。
@@ -2298,6 +2580,14 @@ public class AgentChatService {
         if (requireUser && !hasUserFilter) {
             return "SQL 没有把用户/人员维度落到 WHERE 过滤条件里。请按预处理计划补上创建人、审核人或操作人过滤后再查。";
         }
+        if (planRequiresDimensionFilter(plan, hints, "time")
+                && !containsAny(whereClause, "date(", "_time", "_date", "now()", "curdate()", "interval")) {
+            return "SQL 没有把用户明确要求的时间范围落到 WHERE 条件里。请根据相对时间规则补上时间过滤。";
+        }
+        String semanticValidationError = validateWmsSemanticSql(sql, lowerSql, whereClause, plan);
+        if (!semanticValidationError.isBlank()) {
+            return semanticValidationError;
+        }
         if (isInventoryQuantityPlan(plan) && planAnswerShape(plan, "single_number")) {
             if (containsAny(lowerSql, "count(*)", "count(1)", "count ( *", "count ( 1")) {
                 return "库存数量问题不能用 COUNT 记录条数作答，必须按库存数量或可用库存汇总。";
@@ -2318,6 +2608,99 @@ public class AgentChatService {
             }
         }
         return "";
+    }
+
+    private String validateWmsSemanticSql(String sql,
+                                          String lowerSql,
+                                          String whereClause,
+                                          BusinessSqlPlan plan) {
+        for (WmsProductSummarySpec spec : wmsProductSummarySpecs()) {
+            if (isWmsProductSummaryPlan(plan, spec)) {
+                return validateWmsProductSummarySql(sql, lowerSql, whereClause, plan, spec);
+            }
+        }
+        return "";
+    }
+
+    private boolean isWmsProductSummaryPlan(BusinessSqlPlan plan, WmsProductSummarySpec spec) {
+        if (plan == null || spec == null) {
+            return false;
+        }
+        String text = planQuestionText("", plan);
+        return (text.contains(spec.businessType())
+                || text.contains(spec.metric())
+                || text.contains(spec.label().toLowerCase(java.util.Locale.ROOT)))
+                && (planContainsDimension(plan.groupByDimensions(), "product")
+                || planContainsDimension(plan.outputDimensions(), "product")
+                || containsAny(text, "product_name", "sku_code", "商品"));
+    }
+
+    private String validateWmsProductSummarySql(String sql,
+                                                String lowerSql,
+                                                String whereClause,
+                                                BusinessSqlPlan plan,
+                                                WmsProductSummarySpec spec) {
+        if (!sqlContainsFromOrJoinTable(sql, spec.mainTable())) {
+            return spec.label() + "商品汇总必须查询 " + spec.mainTable() + " 主表，不能只查商品表。";
+        }
+        if (!spec.itemTable().isBlank() && !sqlContainsFromOrJoinTable(sql, spec.itemTable())) {
+            return spec.label() + "商品汇总必须 JOIN " + spec.itemTable() + " 明细表，商品名称和数量都来自明细表。";
+        }
+        if (!containsAny(lowerSql, "product_name", "sku_code")) {
+            return spec.label() + "商品汇总必须返回商品名称或 SKU，不能只返回数量。";
+        }
+        if (!containsAny(lowerSql, "group by")) {
+            return spec.label() + "商品汇总必须按商品维度 GROUP BY，不能把所有商品合成一个总数。";
+        }
+        boolean quantityOk = spec.itemTable().isBlank()
+                ? sqlContainsSumOfInventoryQuantity(lowerSql)
+                : sqlContainsSumOfQuantity(lowerSql);
+        if (!quantityOk) {
+            String quantityHint = spec.itemTable().isBlank()
+                    ? "SUM(inventory.stock_num) 或 SUM(inventory.available_num)"
+                    : "SUM(" + spec.itemTable() + ".quantity)";
+            return spec.label() + "商品数量必须使用 " + quantityHint + " 口径汇总，不能用 COUNT 记录数。";
+        }
+        if (containsCountWithoutQuantitySum(lowerSql) && !spec.itemTable().isBlank()) {
+            return spec.label() + "商品数量不能只用 COUNT 记录条数作答，必须同时返回每个商品的 SUM(quantity)。";
+        }
+        if (spec.defaultDoneStatus() && planRequiresDoneStatus(plan) && !(whereClause.contains("status") && whereClause.contains("done"))) {
+            return spec.label() + "完成数量口径必须在 WHERE 中过滤状态 DONE；如果用户明确问待处理/审批状态，请让查询计划先表达该状态。";
+        }
+        return "";
+    }
+
+    private boolean sqlContainsSumOfQuantity(String lowerSql) {
+        return java.util.regex.Pattern
+                .compile("sum\\s*\\([^)]*quantity[^)]*\\)", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(nullToEmpty(lowerSql))
+                .find();
+    }
+
+    private boolean sqlContainsSumOfInventoryQuantity(String lowerSql) {
+        return java.util.regex.Pattern
+                .compile("sum\\s*\\([^)]*(stock_num|available_num|locked_num)[^)]*\\)", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(nullToEmpty(lowerSql))
+                .find();
+    }
+
+    private boolean containsCountWithoutQuantitySum(String lowerSql) {
+        return containsAny(lowerSql, "count(*)", "count(1)", "count ( *", "count ( 1")
+                && !sqlContainsSumOfQuantity(lowerSql);
+    }
+
+    private boolean planRequiresDoneStatus(BusinessSqlPlan plan) {
+        if (plan == null || plan.conditions() == null) {
+            return false;
+        }
+        for (Map<String, Object> condition : plan.conditions()) {
+            String dimension = normalizeBusinessDimension(firstText(condition, "dimension", "type", "field", "fieldHint"));
+            String value = firstText(condition, "value", "status");
+            if ("status".equals(dimension) && "DONE".equalsIgnoreCase(value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean planRequiresDimensionFilter(BusinessSqlPlan plan, BusinessEntityHints hints, String dimension) {
@@ -2715,6 +3098,9 @@ public class AgentChatService {
                 - 如果任务类型是 business_sql，先直接回答结论，再补充关键明细和口径说明；不要只返回一句概括。
                 - 回答要比一句话更完整：说明查到多少条/多少种对象，并点出结果里的主要对象、关键数值、最高/最低/最近/异常项等用户最可能关心的信息。
                 - 可以自然概括，不要求逐行列出；但不要漏掉用户问题中的核心维度，比如商品、仓库、库存数量、单号、时间、状态。
+                - 如果用户问的是“哪些/具体/明细/商品/客户/供应商/单据列表”，回答必须点出结果里的具体对象和关键数值，不能只说有多少条记录。
+                - 口径说明必须和用户时间表达及 SQL 的实际 WHERE 条件一致；“最近一个月”只能解释为从当前时间往前1个月到当前时间，不要凭空写“从2023年4月至今”之类与用户时间范围冲突的说明。
+                - 不要输出 Markdown 加粗标记，例如 **关键明细**；直接用自然文本或普通列表。
                 - 结果不多时，尽量多提几个具体名称和数值；结果很多时，说明代表性对象和整体范围，不要使用没有依据的“等”来掩盖缺失信息。
                 - 如果查询计划 answerShape=single_number，请把返回的核心数值当作答案，不要把返回行数当作业务数量。
                 - 如果任务类型是 analysis_advice，在结果基础上补充简短分析或建议，但前提是结果和补充片段真的支持。
@@ -3001,6 +3387,27 @@ public class AgentChatService {
             groupByDimensions = groupByDimensions == null ? List.of() : groupByDimensions;
             outputDimensions = outputDimensions == null ? List.of() : outputDimensions;
             tablePlan = tablePlan == null ? List.of() : tablePlan;
+        }
+    }
+
+    private record WmsProductSummarySpec(String businessType,
+                                         String label,
+                                         String mainTable,
+                                         String itemTable,
+                                         String metric,
+                                         String orderCountMetric,
+                                         String timeMetric,
+                                         boolean defaultDoneStatus,
+                                         List<String> markers) {
+        private WmsProductSummarySpec {
+            businessType = businessType == null ? "" : businessType;
+            label = label == null ? "" : label;
+            mainTable = mainTable == null ? "" : mainTable;
+            itemTable = itemTable == null ? "" : itemTable;
+            metric = metric == null ? "" : metric;
+            orderCountMetric = orderCountMetric == null ? "" : orderCountMetric;
+            timeMetric = timeMetric == null ? "" : timeMetric;
+            markers = markers == null ? List.of() : List.copyOf(markers);
         }
     }
 
@@ -3846,10 +4253,6 @@ public class AgentChatService {
      * 再用改写主问题做 PGvector 语义检索，然后通过 RRF 融合多路排序结果，
      * 接着用 BGE-Reranker 做语义重排，最后回表 MySQL 取父切片补充上下文。
      */
-    private List<RetrievedChunk> retrieveForBusinessSql(QueryRewriteResult rewrite) {
-        return retrieveForBusinessSqlWithStatus(rewrite).chunks();
-    }
-
     private RagRetrievalResult retrieveForBusinessSqlWithStatus(QueryRewriteResult rewrite) {
         QueryRewriteResult sqlRewrite = buildBusinessSqlRetrievalRewrite(rewrite);
         RagRetrievalResult retrieval = retrieveWithStatus(sqlRewrite);
@@ -3940,10 +4343,6 @@ public class AgentChatService {
 
     private String textListToString(List<String> values) {
         return values == null || values.isEmpty() ? "" : String.join(" ", values);
-    }
-
-    private List<RetrievedChunk> retrieve(QueryRewriteResult rewrite) {
-        return retrieveWithStatus(rewrite).chunks();
     }
 
     private RagRetrievalResult retrieveWithStatus(QueryRewriteResult rewrite) {

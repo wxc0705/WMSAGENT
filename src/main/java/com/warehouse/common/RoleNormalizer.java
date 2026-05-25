@@ -15,8 +15,8 @@ public final class RoleNormalizer {
         }
         String role = rawRole.trim();
         return switch (role.toUpperCase(Locale.ROOT)) {
-            case "ADMIN", "ADMINISTRATOR", "管理员", "系统管理员" -> "Administrator";
-            case "WORKER", "WAREHOUSE", "WAREHOUSE_STAFF", "WAREHOUSE STAFF", "仓库专员" -> "Warehouse Staff";
+            case "ADMIN", "ADMINISTRATOR", "MANAGER", "SYSTEM_ADMIN", "SYSTEM ADMIN", "管理员", "系统管理员" -> "Administrator";
+            case "WORKER", "WAREHOUSE", "WAREHOUSE_STAFF", "WAREHOUSE STAFF", "仓库专员", "仓储专员" -> "Warehouse Staff";
             case "PURCHASING", "PURCHASING_STAFF", "PURCHASING STAFF", "采购专员" -> "Purchasing Staff";
             case "SALES", "SALES_STAFF", "SALES STAFF", "销售专员" -> "Sales Staff";
             default -> role;

@@ -12,6 +12,12 @@ public class StockTakeVO {
     private Long warehouseId;
     private String warehouseName;
     private String status;
+    private Long approveUser;
+    private String approveUserName;
+    private LocalDateTime approveTime;
+    private Long rejectUser;
+    private String rejectReason;
+    private LocalDateTime rejectTime;
     private LocalDateTime createTime;
     private String createUserName;
     private Integer itemCount;

@@ -164,12 +164,6 @@
                 #{areaSize}, #{capacity}, COALESCE(#{sortNo}, 0), #{remark}, COALESCE(#{status}, 1), NOW(), NOW())
     </insert>
 
-    <update id="updateWarehouseCode">
-        UPDATE warehouse
-        SET warehouse_code = #{warehouseCode}
-        WHERE id = #{id}
-    </update>
-
     <update id="update" parameterType="com.warehouse.entity.Warehouse">
         UPDATE warehouse
         SET warehouse_code = #{warehouseCode},

@@ -132,12 +132,6 @@
         )
     </insert>
 
-    <update id="updateCustomerCode">
-        UPDATE customer
-        SET customer_code = #{customerCode}
-        WHERE id = #{id}
-    </update>
-
     <update id="update" parameterType="com.warehouse.entity.Customer">
         UPDATE customer
         SET customer_code = #{customerCode},

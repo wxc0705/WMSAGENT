@@ -56,6 +56,86 @@
         ORDER BY so.create_time DESC, so.id DESC
     </select>
 
+    <select id="findPage" resultType="com.warehouse.entity.StockOut">
+        SELECT so.*
+        FROM stock_out so
+        LEFT JOIN customer c ON c.id = so.customer_id
+        LEFT JOIN warehouse w ON w.id = so.warehouse_id
+        LEFT JOIN user u ON u.id = so.create_user
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                so.out_no LIKE CONCAT('%', #{search}, '%')
+                OR so.source_no LIKE CONCAT('%', #{search}, '%')
+                OR so.remark LIKE CONCAT('%', #{search}, '%')
+                OR so.customer LIKE CONCAT('%', #{search}, '%')
+                OR c.customer_name LIKE CONCAT('%', #{search}, '%')
+                OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR u.real_name LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND so.status = #{status}
+            </if>
+            <if test="sourceType != null and sourceType != ''">
+                AND so.source_type = #{sourceType}
+            </if>
+            <if test="warehouseId != null">
+                AND so.warehouse_id = #{warehouseId}
+            </if>
+            <if test="customerId != null">
+                AND so.customer_id = #{customerId}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(so.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(so.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY so.create_time DESC, so.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM stock_out so
+        LEFT JOIN customer c ON c.id = so.customer_id
+        LEFT JOIN warehouse w ON w.id = so.warehouse_id
+        LEFT JOIN user u ON u.id = so.create_user
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                so.out_no LIKE CONCAT('%', #{search}, '%')
+                OR so.source_no LIKE CONCAT('%', #{search}, '%')
+                OR so.remark LIKE CONCAT('%', #{search}, '%')
+                OR so.customer LIKE CONCAT('%', #{search}, '%')
+                OR c.customer_name LIKE CONCAT('%', #{search}, '%')
+                OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR u.real_name LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND so.status = #{status}
+            </if>
+            <if test="sourceType != null and sourceType != ''">
+                AND so.source_type = #{sourceType}
+            </if>
+            <if test="warehouseId != null">
+                AND so.warehouse_id = #{warehouseId}
+            </if>
+            <if test="customerId != null">
+                AND so.customer_id = #{customerId}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(so.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(so.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+    </select>
+
     <select id="findById" resultType="com.warehouse.entity.StockOut">
         SELECT *
         FROM stock_out

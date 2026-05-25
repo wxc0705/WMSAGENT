@@ -1,19 +1,19 @@
 package com.warehouse.service.impl;
 
 import com.warehouse.common.BusinessException;
+import com.warehouse.common.PageResult;
 import com.warehouse.entity.Product;
 import com.warehouse.entity.PurchaseOrder;
 import com.warehouse.entity.PurchaseOrderItem;
 import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
+import com.warehouse.service.BusinessNoGenerator;
 import com.warehouse.service.PurchaseOrderService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Service
@@ -31,13 +31,16 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     private final BusinessNotificationPublisher notificationPublisher;
 
-    public PurchaseOrderServiceImpl(PurchaseOrderMapper purchaseOrderMapper, PurchaseOrderItemMapper purchaseOrderItemMapper, ProductMapper productMapper, SupplierMapper supplierMapper, WarehouseMapper warehouseMapper, BusinessNotificationPublisher notificationPublisher) {
+    private final BusinessNoGenerator businessNoGenerator;
+
+    public PurchaseOrderServiceImpl(PurchaseOrderMapper purchaseOrderMapper, PurchaseOrderItemMapper purchaseOrderItemMapper, ProductMapper productMapper, SupplierMapper supplierMapper, WarehouseMapper warehouseMapper, BusinessNotificationPublisher notificationPublisher, BusinessNoGenerator businessNoGenerator) {
         this.purchaseOrderMapper = purchaseOrderMapper;
         this.purchaseOrderItemMapper = purchaseOrderItemMapper;
         this.productMapper = productMapper;
         this.supplierMapper = supplierMapper;
         this.warehouseMapper = warehouseMapper;
         this.notificationPublisher = notificationPublisher;
+        this.businessNoGenerator = businessNoGenerator;
     }
 
     @Override
@@ -66,6 +69,41 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 trimToNull(startDate),
                 trimToNull(endDate)
         );
+    }
+
+    @Override
+    public PageResult<PurchaseOrder> page(String search,
+                                          String status,
+                                          String inStatus,
+                                          Long supplierId,
+                                          Long warehouseId,
+                                          String startDate,
+                                          String endDate,
+                                          Integer page,
+                                          Integer pageSize) {
+        int limit = PageResult.normalizePageSize(pageSize);
+        int offset = PageResult.offset(page, pageSize);
+        List<PurchaseOrder> records = purchaseOrderMapper.selectPage(
+                trimToNull(search),
+                trimToNull(status),
+                trimToNull(inStatus),
+                supplierId,
+                warehouseId,
+                trimToNull(startDate),
+                trimToNull(endDate),
+                limit,
+                offset
+        );
+        long total = purchaseOrderMapper.countByCondition(
+                trimToNull(search),
+                trimToNull(status),
+                trimToNull(inStatus),
+                supplierId,
+                warehouseId,
+                trimToNull(startDate),
+                trimToNull(endDate)
+        );
+        return PageResult.of(records, total, page, pageSize);
     }
 
     @Override
@@ -218,7 +256,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     private String generateOrderNo() {
-        return "PO" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        return businessNoGenerator.next("PO");
     }
 
     private void publishPurchaseCreated(PurchaseOrder order) {

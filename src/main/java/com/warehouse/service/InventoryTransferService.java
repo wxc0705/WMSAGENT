@@ -1,5 +1,6 @@
 package com.warehouse.service;
 
+import com.warehouse.common.PageResult;
 import com.warehouse.dto.SalesTransferRequestDTO;
 import com.warehouse.entity.InventoryTransfer;
 import com.warehouse.entity.InventoryTransferItem;
@@ -12,6 +13,14 @@ public interface InventoryTransferService {
                                  Long warehouseId,
                                  String startDate,
                                  String endDate);
+
+    PageResult<InventoryTransfer> page(String search,
+                                       String status,
+                                       Long warehouseId,
+                                       String startDate,
+                                       String endDate,
+                                       Integer page,
+                                       Integer pageSize);
 
     InventoryTransfer getById(Long id);
 

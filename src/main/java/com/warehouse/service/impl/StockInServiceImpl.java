@@ -1,21 +1,20 @@
 package com.warehouse.service.impl;
 
 import com.warehouse.common.BusinessException;
+import com.warehouse.common.PageResult;
 import com.warehouse.dto.StockInDTO;
 import com.warehouse.dto.StockInItemDTO;
 import com.warehouse.entity.*;
 import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
+import com.warehouse.service.BusinessNoGenerator;
 import com.warehouse.service.RedissonLockService;
 import com.warehouse.service.StockInService;
 import com.warehouse.vo.StockInItemVO;
 import com.warehouse.vo.StockInVO;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,7 +47,9 @@ public class StockInServiceImpl implements StockInService {
 
     private final RedissonLockService redissonLockService;
 
-    public StockInServiceImpl(StockInMapper stockInMapper, StockInItemMapper stockInItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, SupplierMapper supplierMapper, PurchaseOrderMapper purchaseOrderMapper, PurchaseOrderItemMapper purchaseOrderItemMapper, UserMapper userMapper, BusinessNotificationPublisher notificationPublisher, RedissonLockService redissonLockService) {
+    private final BusinessNoGenerator businessNoGenerator;
+
+    public StockInServiceImpl(StockInMapper stockInMapper, StockInItemMapper stockInItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, SupplierMapper supplierMapper, PurchaseOrderMapper purchaseOrderMapper, PurchaseOrderItemMapper purchaseOrderItemMapper, UserMapper userMapper, BusinessNotificationPublisher notificationPublisher, RedissonLockService redissonLockService, BusinessNoGenerator businessNoGenerator) {
         this.stockInMapper = stockInMapper;
         this.stockInItemMapper = stockInItemMapper;
         this.inventoryMapper = inventoryMapper;
@@ -62,12 +63,12 @@ public class StockInServiceImpl implements StockInService {
         this.userMapper = userMapper;
         this.notificationPublisher = notificationPublisher;
         this.redissonLockService = redissonLockService;
+        this.businessNoGenerator = businessNoGenerator;
     }
 
     @Override
-    @Transactional
     public void createStockIn(StockInDTO stockInDTO, Long userId) {
-        redissonLockService.execute(buildStockInCreateLockKey(stockInDTO), () -> createStockInLocked(stockInDTO, userId));
+        redissonLockService.executeInTransaction(buildStockInCreateLockKey(stockInDTO), () -> createStockInLocked(stockInDTO, userId));
     }
 
     private void createStockInLocked(StockInDTO stockInDTO, Long userId) {
@@ -169,9 +170,47 @@ public class StockInServiceImpl implements StockInService {
     }
 
     @Override
-    @Transactional
+    public PageResult<StockInVO> getStockInPage(String search,
+                                                String status,
+                                                String sourceType,
+                                                Long warehouseId,
+                                                Long supplierId,
+                                                String startDate,
+                                                String endDate,
+                                                Integer page,
+                                                Integer pageSize) {
+        int limit = PageResult.normalizePageSize(pageSize);
+        int offset = PageResult.offset(page, pageSize);
+        List<StockIn> stockIns = stockInMapper.findPage(
+                trimToNull(search),
+                trimToNull(status),
+                trimToNull(sourceType),
+                warehouseId,
+                supplierId,
+                trimToNull(startDate),
+                trimToNull(endDate),
+                limit,
+                offset
+        );
+        long total = stockInMapper.countByCondition(
+                trimToNull(search),
+                trimToNull(status),
+                trimToNull(sourceType),
+                warehouseId,
+                supplierId,
+                trimToNull(startDate),
+                trimToNull(endDate)
+        );
+        List<StockInVO> result = new ArrayList<>();
+        for (StockIn stockIn : stockIns) {
+            result.add(convertToVO(stockIn));
+        }
+        return PageResult.of(result, total, page, pageSize);
+    }
+
+    @Override
     public void confirmStockIn(Long id, Long userId) {
-        redissonLockService.execute(buildStockInConfirmLockKey(id), () -> confirmStockInLocked(id, userId));
+        redissonLockService.executeInTransaction(buildStockInConfirmLockKey(id), () -> confirmStockInLocked(id, userId));
     }
 
     private void confirmStockInLocked(Long id, Long userId) {
@@ -336,17 +375,7 @@ public class StockInServiceImpl implements StockInService {
         if ("APPLIED".equals(purchaseOrder.getApplyInStatus())) {
             throw new BusinessException("该采购单已申请入库，不能重复申请");
         }
-        if (!isNotInStatus(purchaseOrder.getInStatus())) {
-            throw new BusinessException("该采购单已申请入库，不能重复申请");
-        }
-        if (stockInMapper.countBySource("PURCHASE", purchaseOrder.getId()) > 0) {
-            throw new BusinessException("该采购单已申请入库，不能重复申请");
-        }
         return purchaseOrder;
-    }
-
-    private boolean isNotInStatus(String inStatus) {
-        return inStatus == null || inStatus.isBlank() || "NOT_IN".equals(inStatus);
     }
 
     private String buildStockInCreateLockKey(StockInDTO stockInDTO) {
@@ -425,7 +454,7 @@ public class StockInServiceImpl implements StockInService {
     }
 
     private String generateInNo() {
-        return "IN" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        return businessNoGenerator.next("IN");
     }
 
     private int defaultZero(Integer value) {

@@ -19,8 +19,6 @@ public interface SupplierMapper {
 
     Supplier selectById(Long id);
 
-    int updateSupplierCode(@Param("id") Long id, @Param("supplierCode") String supplierCode);
-
     int insert(Supplier supplier);
 
     int update(Supplier supplier);

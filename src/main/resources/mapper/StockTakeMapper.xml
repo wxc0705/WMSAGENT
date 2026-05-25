@@ -8,13 +8,16 @@
     </insert>
 
     <select id="findAll" resultType="com.warehouse.entity.StockTake">
-        SELECT *
+        SELECT id, take_no, warehouse_id, status, create_user, approve_user, approve_time,
+               reject_user, reject_reason, reject_time, create_time, update_time
         FROM stock_take
         ORDER BY create_time DESC
     </select>
 
     <select id="findByCondition" resultType="com.warehouse.entity.StockTake">
-        SELECT st.*
+        SELECT st.id, st.take_no, st.warehouse_id, st.status, st.create_user,
+               st.approve_user, st.approve_time, st.reject_user, st.reject_reason, st.reject_time,
+               st.create_time, st.update_time
         FROM stock_take st
         LEFT JOIN warehouse w ON w.id = st.warehouse_id
         LEFT JOIN user u ON u.id = st.create_user
@@ -42,8 +45,69 @@
         ORDER BY st.create_time DESC, st.id DESC
     </select>
 
+    <select id="findPage" resultType="com.warehouse.entity.StockTake">
+        SELECT st.id, st.take_no, st.warehouse_id, st.status, st.create_user,
+               st.approve_user, st.approve_time, st.reject_user, st.reject_reason, st.reject_time,
+               st.create_time, st.update_time
+        FROM stock_take st
+        LEFT JOIN warehouse w ON w.id = st.warehouse_id
+        LEFT JOIN user u ON u.id = st.create_user
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                st.take_no LIKE CONCAT('%', #{search}, '%')
+                OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR u.real_name LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND st.status = #{status}
+            </if>
+            <if test="warehouseId != null">
+                AND st.warehouse_id = #{warehouseId}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(st.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(st.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY st.create_time DESC, st.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM stock_take st
+        LEFT JOIN warehouse w ON w.id = st.warehouse_id
+        LEFT JOIN user u ON u.id = st.create_user
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                st.take_no LIKE CONCAT('%', #{search}, '%')
+                OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR u.real_name LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND st.status = #{status}
+            </if>
+            <if test="warehouseId != null">
+                AND st.warehouse_id = #{warehouseId}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(st.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(st.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+    </select>
+
     <select id="findById" resultType="com.warehouse.entity.StockTake">
-        SELECT *
+        SELECT id, take_no, warehouse_id, status, create_user, approve_user, approve_time,
+               reject_user, reject_reason, reject_time, create_time, update_time
         FROM stock_take
         WHERE id = #{id}
     </select>
@@ -52,6 +116,27 @@
         UPDATE stock_take
         SET status      = 'PROCESSING',
             update_time = NOW()
+        WHERE id = #{id}
+          AND status IN ('NEW', 'APPROVED')
+    </update>
+
+    <update id="markApproved">
+        UPDATE stock_take
+        SET status       = 'APPROVED',
+            approve_user = #{approveUser},
+            approve_time = NOW(),
+            update_time  = NOW()
+        WHERE id = #{id}
+          AND status = 'NEW'
+    </update>
+
+    <update id="reject">
+        UPDATE stock_take
+        SET status        = 'REJECTED',
+            reject_user   = #{rejectUser},
+            reject_reason = #{rejectReason},
+            reject_time   = NOW(),
+            update_time   = NOW()
         WHERE id = #{id}
           AND status = 'NEW'
     </update>

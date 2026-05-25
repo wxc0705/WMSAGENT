@@ -1,5 +1,6 @@
 package com.warehouse.agent.controller;
 
+import com.warehouse.common.BusinessException;
 import com.warehouse.common.RequestUserContext;
 import com.warehouse.common.Result;
 import com.warehouse.agent.entity.AgentTrace;
@@ -49,7 +50,7 @@ public class AgentTraceController {
                 RequestUserContext.currentUserRole(request)
         );
         if (detail.isEmpty()) {
-            return Result.error("Trace 不存在或无权查看");
+            throw BusinessException.forbidden("Trace 不存在或无权查看");
         }
         return Result.success(detail);
     }

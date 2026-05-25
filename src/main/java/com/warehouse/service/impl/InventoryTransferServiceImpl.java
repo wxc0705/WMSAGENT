@@ -1,17 +1,18 @@
 package com.warehouse.service.impl;
 
 import com.warehouse.common.BusinessException;
+import com.warehouse.common.PageResult;
 import com.warehouse.dto.SalesTransferRequestDTO;
 import com.warehouse.entity.*;
 import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
+import com.warehouse.service.BusinessNoGenerator;
+import com.warehouse.service.InventoryReservationService;
 import com.warehouse.service.InventoryTransferService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @Service
@@ -22,6 +23,8 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
     private final InventoryTransferItemMapper inventoryTransferItemMapper;
 
     private final InventoryMapper inventoryMapper;
+
+    private final InventoryReservationService inventoryReservationService;
 
     private final InventoryFlowMapper inventoryFlowMapper;
 
@@ -37,10 +40,13 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
 
     private final BusinessNotificationPublisher notificationPublisher;
 
-    public InventoryTransferServiceImpl(InventoryTransferMapper inventoryTransferMapper, InventoryTransferItemMapper inventoryTransferItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper, BusinessNotificationPublisher notificationPublisher) {
+    private final BusinessNoGenerator businessNoGenerator;
+
+    public InventoryTransferServiceImpl(InventoryTransferMapper inventoryTransferMapper, InventoryTransferItemMapper inventoryTransferItemMapper, InventoryMapper inventoryMapper, InventoryReservationService inventoryReservationService, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper, BusinessNotificationPublisher notificationPublisher, BusinessNoGenerator businessNoGenerator) {
         this.inventoryTransferMapper = inventoryTransferMapper;
         this.inventoryTransferItemMapper = inventoryTransferItemMapper;
         this.inventoryMapper = inventoryMapper;
+        this.inventoryReservationService = inventoryReservationService;
         this.inventoryFlowMapper = inventoryFlowMapper;
         this.productMapper = productMapper;
         this.warehouseMapper = warehouseMapper;
@@ -48,6 +54,7 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
         this.notificationPublisher = notificationPublisher;
+        this.businessNoGenerator = businessNoGenerator;
     }
 
     @Override
@@ -70,6 +77,35 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
                 trimToNull(startDate),
                 trimToNull(endDate)
         );
+    }
+
+    @Override
+    public PageResult<InventoryTransfer> page(String search,
+                                              String status,
+                                              Long warehouseId,
+                                              String startDate,
+                                              String endDate,
+                                              Integer page,
+                                              Integer pageSize) {
+        int limit = PageResult.normalizePageSize(pageSize);
+        int offset = PageResult.offset(page, pageSize);
+        List<InventoryTransfer> records = inventoryTransferMapper.selectPage(
+                trimToNull(search),
+                trimToNull(status),
+                warehouseId,
+                trimToNull(startDate),
+                trimToNull(endDate),
+                limit,
+                offset
+        );
+        long total = inventoryTransferMapper.countByCondition(
+                trimToNull(search),
+                trimToNull(status),
+                warehouseId,
+                trimToNull(startDate),
+                trimToNull(endDate)
+        );
+        return PageResult.of(records, total, page, pageSize);
     }
 
     @Override
@@ -168,6 +204,7 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
             for (InventoryTransferItem lockedItem : lockTransferItems(item)) {
                 lockedItem.setTransferId(inventoryTransfer.getId());
                 inventoryTransferItemMapper.insert(lockedItem);
+                inventoryReservationService.createTransferReservation(inventoryTransfer.getId(), lockedItem);
             }
         }
     }
@@ -289,6 +326,7 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
             for (InventoryTransferItem lockedItem : lockTransferItems(item)) {
                 lockedItem.setTransferId(inventoryTransfer.getId());
                 inventoryTransferItemMapper.insert(lockedItem);
+                inventoryReservationService.createTransferReservation(inventoryTransfer.getId(), lockedItem);
             }
         }
     }
@@ -315,6 +353,7 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
 
         for (InventoryTransferItem item : items) {
             applyTransferOut(transfer, item, userId);
+            inventoryReservationService.consumeTransferReservation(item.getId());
             applyTransferIn(transfer, item, userId);
         }
         inventoryTransferMapper.finish(id, userId);
@@ -508,6 +547,7 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
         if (updated == 0) {
             throw new BusinessException("释放调拨锁定库存失败，请刷新后重试");
         }
+        inventoryReservationService.releaseTransferReservation(item.getId());
     }
 
     private void applyTransferOutAutoAllocate(InventoryTransfer transfer, InventoryTransferItem item, Long userId) {
@@ -720,6 +760,6 @@ public class InventoryTransferServiceImpl implements InventoryTransferService {
     }
 
     private String generateTransferNo() {
-        return "TR" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        return businessNoGenerator.next("TR");
     }
 }

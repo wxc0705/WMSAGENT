@@ -1,18 +1,18 @@
 package com.warehouse.service.impl;
 
 import com.warehouse.common.BusinessException;
+import com.warehouse.common.PageResult;
 import com.warehouse.dto.StockTakeDTO;
 import com.warehouse.dto.StockTakeItemUpdateDTO;
 import com.warehouse.entity.*;
 import com.warehouse.mapper.*;
+import com.warehouse.service.BusinessNoGenerator;
 import com.warehouse.service.StockTakeService;
 import com.warehouse.vo.StockTakeItemVO;
 import com.warehouse.vo.StockTakeVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,7 +35,9 @@ public class StockTakeServiceImpl implements StockTakeService {
 
     private final UserMapper userMapper;
 
-    public StockTakeServiceImpl(StockTakeMapper stockTakeMapper, StockTakeItemMapper stockTakeItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, UserMapper userMapper) {
+    private final BusinessNoGenerator businessNoGenerator;
+
+    public StockTakeServiceImpl(StockTakeMapper stockTakeMapper, StockTakeItemMapper stockTakeItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, UserMapper userMapper, BusinessNoGenerator businessNoGenerator) {
         this.stockTakeMapper = stockTakeMapper;
         this.stockTakeItemMapper = stockTakeItemMapper;
         this.inventoryMapper = inventoryMapper;
@@ -44,6 +46,7 @@ public class StockTakeServiceImpl implements StockTakeService {
         this.warehouseMapper = warehouseMapper;
         this.locationMapper = locationMapper;
         this.userMapper = userMapper;
+        this.businessNoGenerator = businessNoGenerator;
     }
 
     @Override
@@ -99,13 +102,46 @@ public class StockTakeServiceImpl implements StockTakeService {
 
     @Override
     @Transactional
-    public void finishStockTake(Long id, Long userId) {
+    public void approveStockTake(Long id, Long userId) {
         StockTake stockTake = stockTakeMapper.findById(id);
         if (stockTake == null) {
             throw new BusinessException("盘点单不存在");
         }
         if (!"NEW".equals(stockTake.getStatus())) {
-            throw new BusinessException("只有新建盘点单可以确认");
+            throw new BusinessException("只有新建盘点单可以审核");
+        }
+        if (stockTakeMapper.markApproved(id, userId) == 0) {
+            throw new BusinessException("盘点单状态已变化，请刷新后重试");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void rejectStockTake(Long id, Long userId, String reason) {
+        if (reason == null || reason.trim().isEmpty()) {
+            throw new BusinessException("驳回原因不能为空");
+        }
+        StockTake stockTake = stockTakeMapper.findById(id);
+        if (stockTake == null) {
+            throw new BusinessException("盘点单不存在");
+        }
+        if (!"NEW".equals(stockTake.getStatus())) {
+            throw new BusinessException("只有新建盘点单可以驳回");
+        }
+        if (stockTakeMapper.reject(id, userId, reason.trim()) == 0) {
+            throw new BusinessException("盘点单状态已变化，请刷新后重试");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void finishStockTake(Long id, Long userId) {
+        StockTake stockTake = stockTakeMapper.findById(id);
+        if (stockTake == null) {
+            throw new BusinessException("盘点单不存在");
+        }
+        if (!"NEW".equals(stockTake.getStatus()) && !"APPROVED".equals(stockTake.getStatus())) {
+            throw new BusinessException("只有新建或已审核的盘点单可以确认");
         }
         if (stockTakeMapper.markConfirming(id) == 0) {
             throw new BusinessException("盘点单正在处理或状态已变化，请刷新后重试");
@@ -152,6 +188,39 @@ public class StockTakeServiceImpl implements StockTakeService {
         return result;
     }
 
+    @Override
+    public PageResult<StockTakeVO> getStockTakePage(String search,
+                                                    String status,
+                                                    Long warehouseId,
+                                                    String startDate,
+                                                    String endDate,
+                                                    Integer page,
+                                                    Integer pageSize) {
+        int limit = PageResult.normalizePageSize(pageSize);
+        int offset = PageResult.offset(page, pageSize);
+        List<StockTake> stockTakes = stockTakeMapper.findPage(
+                trimToNull(search),
+                trimToNull(status),
+                warehouseId,
+                trimToNull(startDate),
+                trimToNull(endDate),
+                limit,
+                offset
+        );
+        long total = stockTakeMapper.countByCondition(
+                trimToNull(search),
+                trimToNull(status),
+                warehouseId,
+                trimToNull(startDate),
+                trimToNull(endDate)
+        );
+        List<StockTakeVO> result = new ArrayList<>();
+        for (StockTake stockTake : stockTakes) {
+            result.add(convertToVO(stockTake));
+        }
+        return PageResult.of(result, total, page, pageSize);
+    }
+
     private void applyStockTakeDiff(StockTake stockTake, StockTakeItem item, Long userId) {
         Inventory inventory = inventoryMapper.findByProductWarehouseLocation(
                 item.getProductId(), stockTake.getWarehouseId(), item.getLocationId());
@@ -185,7 +254,7 @@ public class StockTakeServiceImpl implements StockTakeService {
     }
 
     private String generateTakeNo() {
-        return "TK" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        return businessNoGenerator.next("TK");
     }
 
     private StockTakeVO convertToVO(StockTake stockTake) {
@@ -194,10 +263,21 @@ public class StockTakeServiceImpl implements StockTakeService {
         vo.setTakeNo(stockTake.getTakeNo());
         vo.setWarehouseId(stockTake.getWarehouseId());
         vo.setStatus(stockTake.getStatus());
+        vo.setApproveUser(stockTake.getApproveUser());
+        vo.setApproveTime(stockTake.getApproveTime());
+        vo.setRejectUser(stockTake.getRejectUser());
+        vo.setRejectReason(stockTake.getRejectReason());
+        vo.setRejectTime(stockTake.getRejectTime());
         vo.setCreateTime(stockTake.getCreateTime());
         User user = userMapper.findById(stockTake.getCreateUser());
         if (user != null) {
             vo.setCreateUserName(user.getRealName());
+        }
+        if (stockTake.getApproveUser() != null) {
+            User approveUser = userMapper.findById(stockTake.getApproveUser());
+            if (approveUser != null) {
+                vo.setApproveUserName(approveUser.getRealName());
+            }
         }
 
         Warehouse warehouse = warehouseMapper.findById(stockTake.getWarehouseId());

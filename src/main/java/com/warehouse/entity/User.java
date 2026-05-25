@@ -9,11 +9,12 @@ import java.time.LocalDateTime;
 public class User {
     private Long id;
     private String username;
-    @JsonIgnore // 防止用户密码字段在 JSON 转换时被暴露或处理。
+    @JsonIgnore
     private String password;
     private String realName;
     private String role;
     private Integer status;
+    private Integer authVersion;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 }

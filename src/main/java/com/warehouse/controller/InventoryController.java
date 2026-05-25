@@ -1,5 +1,6 @@
 package com.warehouse.controller;
 
+import com.warehouse.common.PageResult;
 import com.warehouse.common.Result;
 import com.warehouse.entity.Inventory;
 import com.warehouse.service.InventoryAlertService;
@@ -25,10 +26,15 @@ public class InventoryController {
     }
 
     @GetMapping("/list")
-    public Result<List<InventoryVO>> list(
+    public Result<?> list(
             @RequestParam(required = false) Long productId,
             @RequestParam(required = false) Long warehouseId,
-            @RequestParam(required = false) String search) {
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer pageSize) {
+        if (PageResult.isPaged(page, pageSize)) {
+            return Result.success(inventoryService.getInventoryPage(productId, warehouseId, search, page, pageSize));
+        }
         List<InventoryVO> inventories = inventoryService.getInventoryList(productId, warehouseId, search);
         return Result.success(inventories);
     }

@@ -3,26 +3,28 @@ package com.warehouse.service.impl;
 import com.warehouse.common.BusinessException;
 import com.warehouse.entity.Customer;
 import com.warehouse.mapper.CustomerMapper;
+import com.warehouse.mapper.SalesOrderMapper;
+import com.warehouse.service.BusinessNoGenerator;
 import com.warehouse.service.CustomerService;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class CustomerServiceImpl implements CustomerService {
 
     private static final String CUSTOMER_CODE_PREFIX = "KH";
-    private static final int CUSTOMER_CODE_WIDTH = 6;
-    private static final AtomicLong TEMP_CODE_SEQUENCE = new AtomicLong();
 
     private final CustomerMapper customerMapper;
+    private final SalesOrderMapper salesOrderMapper;
+    private final BusinessNoGenerator businessNoGenerator;
 
-    public CustomerServiceImpl(CustomerMapper customerMapper) {
+    public CustomerServiceImpl(CustomerMapper customerMapper, SalesOrderMapper salesOrderMapper, BusinessNoGenerator businessNoGenerator) {
         this.customerMapper = customerMapper;
+        this.salesOrderMapper = salesOrderMapper;
+        this.businessNoGenerator = businessNoGenerator;
     }
 
     @Override
@@ -62,8 +64,8 @@ public class CustomerServiceImpl implements CustomerService {
         if (customer.getStatus() == null) {
             customer.setStatus(1);
         }
-        insertWithTemporaryCode(customer);
-        assignBusinessCode(customer);
+        customer.setCustomerCode(businessNoGenerator.next(CUSTOMER_CODE_PREFIX));
+        customerMapper.insert(customer);
     }
 
     @Override
@@ -78,52 +80,19 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional
     public void delete(Long id) {
+        Customer customer = customerMapper.selectById(id);
+        if (customer == null) {
+            throw new BusinessException("客户不存在");
+        }
+        long activeOrderCount = salesOrderMapper.countByCondition(
+                null, null, null, id, null, null, null);
+        if (activeOrderCount > 0) {
+            throw new BusinessException("该客户存在关联销售订单，无法删除");
+        }
         customerMapper.delete(id);
     }
 
     private boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
-    }
-
-    private void insertWithTemporaryCode(Customer customer) {
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            customer.setCustomerCode(generateTemporaryCode());
-            try {
-                customerMapper.insert(customer);
-                return;
-            } catch (DuplicateKeyException exception) {
-                if (attempt == 3) {
-                    throw new BusinessException("客户临时编码生成失败，请重试");
-                }
-            }
-        }
-    }
-
-    private void assignBusinessCode(Customer customer) {
-        if (customer.getId() == null) {
-            throw new BusinessException("客户编码生成失败，请重试");
-        }
-        for (int attempt = 0; attempt < 10; attempt++) {
-            String customerCode = formatCustomerCode(customer.getId(), attempt);
-            try {
-                customerMapper.updateCustomerCode(customer.getId(), customerCode);
-                customer.setCustomerCode(customerCode);
-                return;
-            } catch (DuplicateKeyException exception) {
-                if (attempt == 9) {
-                    throw new BusinessException("客户编码生成失败，请重试");
-                }
-            }
-        }
-    }
-
-    private String generateTemporaryCode() {
-        long sequence = TEMP_CODE_SEQUENCE.updateAndGet((value) -> value >= 999999 ? 1 : value + 1);
-        return "TMP" + System.currentTimeMillis() + String.format("%06d", sequence);
-    }
-
-    private String formatCustomerCode(Long customerId, int attempt) {
-        String baseCode = CUSTOMER_CODE_PREFIX + String.format("%0" + CUSTOMER_CODE_WIDTH + "d", customerId);
-        return attempt == 0 ? baseCode : baseCode + "-" + attempt;
     }
 }

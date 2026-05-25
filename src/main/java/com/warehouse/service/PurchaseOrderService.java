@@ -1,5 +1,6 @@
 package com.warehouse.service;
 
+import com.warehouse.common.PageResult;
 import com.warehouse.entity.PurchaseOrder;
 import com.warehouse.entity.PurchaseOrderItem;
 
@@ -13,6 +14,16 @@ public interface PurchaseOrderService {
                              Long warehouseId,
                              String startDate,
                              String endDate);
+
+    PageResult<PurchaseOrder> page(String search,
+                                   String status,
+                                   String inStatus,
+                                   Long supplierId,
+                                   Long warehouseId,
+                                   String startDate,
+                                   String endDate,
+                                   Integer page,
+                                   Integer pageSize);
 
     PurchaseOrder getById(Long id);
 

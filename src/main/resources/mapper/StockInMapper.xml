@@ -54,6 +54,82 @@
         ORDER BY si.create_time DESC, si.id DESC
     </select>
 
+    <select id="findPage" resultType="com.warehouse.entity.StockIn">
+        SELECT si.*
+        FROM stock_in si
+        LEFT JOIN supplier s ON s.id = si.supplier_id
+        LEFT JOIN warehouse w ON w.id = si.warehouse_id
+        LEFT JOIN user u ON u.id = si.create_user
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                si.in_no LIKE CONCAT('%', #{search}, '%')
+                OR si.remark LIKE CONCAT('%', #{search}, '%')
+                OR s.supplier_name LIKE CONCAT('%', #{search}, '%')
+                OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR u.real_name LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND si.status = #{status}
+            </if>
+            <if test="sourceType != null and sourceType != ''">
+                AND si.source_type = #{sourceType}
+            </if>
+            <if test="warehouseId != null">
+                AND si.warehouse_id = #{warehouseId}
+            </if>
+            <if test="supplierId != null">
+                AND si.supplier_id = #{supplierId}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(si.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(si.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY si.create_time DESC, si.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM stock_in si
+        LEFT JOIN supplier s ON s.id = si.supplier_id
+        LEFT JOIN warehouse w ON w.id = si.warehouse_id
+        LEFT JOIN user u ON u.id = si.create_user
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                si.in_no LIKE CONCAT('%', #{search}, '%')
+                OR si.remark LIKE CONCAT('%', #{search}, '%')
+                OR s.supplier_name LIKE CONCAT('%', #{search}, '%')
+                OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR u.real_name LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND si.status = #{status}
+            </if>
+            <if test="sourceType != null and sourceType != ''">
+                AND si.source_type = #{sourceType}
+            </if>
+            <if test="warehouseId != null">
+                AND si.warehouse_id = #{warehouseId}
+            </if>
+            <if test="supplierId != null">
+                AND si.supplier_id = #{supplierId}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(si.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(si.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+    </select>
+
     <select id="findById" resultType="com.warehouse.entity.StockIn">
         SELECT *
         FROM stock_in

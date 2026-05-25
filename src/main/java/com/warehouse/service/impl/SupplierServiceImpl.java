@@ -2,26 +2,28 @@ package com.warehouse.service.impl;
 
 import com.warehouse.common.BusinessException;
 import com.warehouse.entity.Supplier;
+import com.warehouse.mapper.PurchaseOrderMapper;
 import com.warehouse.mapper.SupplierMapper;
+import com.warehouse.service.BusinessNoGenerator;
 import com.warehouse.service.SupplierService;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class SupplierServiceImpl implements SupplierService {
 
     private static final String SUPPLIER_CODE_PREFIX = "GYS";
-    private static final int SUPPLIER_CODE_WIDTH = 6;
-    private static final AtomicLong TEMP_CODE_SEQUENCE = new AtomicLong();
 
     private final SupplierMapper supplierMapper;
+    private final PurchaseOrderMapper purchaseOrderMapper;
+    private final BusinessNoGenerator businessNoGenerator;
 
-    public SupplierServiceImpl(SupplierMapper supplierMapper) {
+    public SupplierServiceImpl(SupplierMapper supplierMapper, PurchaseOrderMapper purchaseOrderMapper, BusinessNoGenerator businessNoGenerator) {
         this.supplierMapper = supplierMapper;
+        this.purchaseOrderMapper = purchaseOrderMapper;
+        this.businessNoGenerator = businessNoGenerator;
     }
 
     @Override
@@ -58,40 +60,8 @@ public class SupplierServiceImpl implements SupplierService {
         if (supplier.getStatus() == null) {
             supplier.setStatus(1);
         }
-        insertWithTemporaryCode(supplier);
-        assignBusinessCode(supplier);
-    }
-
-    private void insertWithTemporaryCode(Supplier supplier) {
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            supplier.setSupplierCode(generateTemporaryCode());
-            try {
-                supplierMapper.insert(supplier);
-                return;
-            } catch (DuplicateKeyException exception) {
-                if (attempt == 3) {
-                    throw new BusinessException("供应商临时编码生成失败，请重试");
-                }
-            }
-        }
-    }
-
-    private void assignBusinessCode(Supplier supplier) {
-        if (supplier.getId() == null) {
-            throw new BusinessException("供应商编码生成失败，请重试");
-        }
-        for (int attempt = 0; attempt < 10; attempt++) {
-            String supplierCode = formatSupplierCode(supplier.getId(), attempt);
-            try {
-                supplierMapper.updateSupplierCode(supplier.getId(), supplierCode);
-                supplier.setSupplierCode(supplierCode);
-                return;
-            } catch (DuplicateKeyException exception) {
-                if (attempt == 9) {
-                    throw new BusinessException("供应商编码生成失败，请重试");
-                }
-            }
-        }
+        supplier.setSupplierCode(businessNoGenerator.next(SUPPLIER_CODE_PREFIX));
+        supplierMapper.insert(supplier);
     }
 
     @Override
@@ -106,20 +76,19 @@ public class SupplierServiceImpl implements SupplierService {
     @Override
     @Transactional
     public void delete(Long id) {
+        Supplier supplier = supplierMapper.selectById(id);
+        if (supplier == null) {
+            throw new BusinessException("供应商不存在");
+        }
+        long activeOrderCount = purchaseOrderMapper.countByCondition(
+                null, null, null, id, null, null, null);
+        if (activeOrderCount > 0) {
+            throw new BusinessException("该供应商存在关联采购订单，无法删除");
+        }
         supplierMapper.delete(id);
     }
 
     private boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
-    }
-
-    private String generateTemporaryCode() {
-        long sequence = TEMP_CODE_SEQUENCE.updateAndGet((value) -> value >= 999999 ? 1 : value + 1);
-        return "TMP" + System.currentTimeMillis() + String.format("%06d", sequence);
-    }
-
-    private String formatSupplierCode(Long supplierId, int attempt) {
-        String baseCode = SUPPLIER_CODE_PREFIX + String.format("%0" + SUPPLIER_CODE_WIDTH + "d", supplierId);
-        return attempt == 0 ? baseCode : baseCode + "-" + attempt;
     }
 }

@@ -1,5 +1,6 @@
 package com.warehouse.controller;
 
+import com.warehouse.common.PageResult;
 import com.warehouse.common.Result;
 import com.warehouse.dto.SalesTransferRequestDTO;
 import com.warehouse.entity.InventoryTransfer;
@@ -23,11 +24,16 @@ public class InventoryTransferController {
     }
 
     @GetMapping("/list")
-    public Result<List<InventoryTransfer>> list(@RequestParam(required = false) String search,
+    public Result<?> list(@RequestParam(required = false) String search,
                                                 @RequestParam(required = false) String status,
                                                 @RequestParam(required = false) Long warehouseId,
                                                 @RequestParam(required = false) String startDate,
-                                                @RequestParam(required = false) String endDate) {
+                                                @RequestParam(required = false) String endDate,
+                                                @RequestParam(required = false) Integer page,
+                                                @RequestParam(required = false) Integer pageSize) {
+        if (PageResult.isPaged(page, pageSize)) {
+            return Result.success(inventoryTransferService.page(search, status, warehouseId, startDate, endDate, page, pageSize));
+        }
         return Result.success(inventoryTransferService.list(search, status, warehouseId, startDate, endDate));
     }
 

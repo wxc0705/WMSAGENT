@@ -16,6 +16,24 @@ public interface SalesOrderMapper {
                                        @Param("startDate") String startDate,
                                        @Param("endDate") String endDate);
 
+    List<SalesOrder> selectPage(@Param("search") String search,
+                                @Param("status") String status,
+                                @Param("outStatus") String outStatus,
+                                @Param("customerId") Long customerId,
+                                @Param("warehouseId") Long warehouseId,
+                                @Param("startDate") String startDate,
+                                @Param("endDate") String endDate,
+                                @Param("limit") int limit,
+                                @Param("offset") int offset);
+
+    long countByCondition(@Param("search") String search,
+                          @Param("status") String status,
+                          @Param("outStatus") String outStatus,
+                          @Param("customerId") Long customerId,
+                          @Param("warehouseId") Long warehouseId,
+                          @Param("startDate") String startDate,
+                          @Param("endDate") String endDate);
+
     SalesOrder selectById(Long id);
 
     int insert(SalesOrder salesOrder);

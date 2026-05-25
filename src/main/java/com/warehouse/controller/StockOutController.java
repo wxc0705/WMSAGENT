@@ -1,5 +1,6 @@
 package com.warehouse.controller;
 
+import com.warehouse.common.PageResult;
 import com.warehouse.common.Result;
 import com.warehouse.dto.StockOutDTO;
 import com.warehouse.service.StockOutService;
@@ -28,13 +29,18 @@ public class StockOutController {
     }
 
     @GetMapping("/list")
-    public Result<List<StockOutVO>> list(@RequestParam(required = false) String search,
+    public Result<?> list(@RequestParam(required = false) String search,
                                          @RequestParam(required = false) String status,
                                          @RequestParam(required = false) String sourceType,
                                          @RequestParam(required = false) Long warehouseId,
                                          @RequestParam(required = false) Long customerId,
                                          @RequestParam(required = false) String startDate,
-                                         @RequestParam(required = false) String endDate) {
+                                         @RequestParam(required = false) String endDate,
+                                         @RequestParam(required = false) Integer page,
+                                         @RequestParam(required = false) Integer pageSize) {
+        if (PageResult.isPaged(page, pageSize)) {
+            return Result.success(stockOutService.getStockOutPage(search, status, sourceType, warehouseId, customerId, startDate, endDate, page, pageSize));
+        }
         List<StockOutVO> stockOuts = stockOutService.getStockOutList(search, status, sourceType, warehouseId, customerId, startDate, endDate);
         return Result.success(stockOuts);
     }

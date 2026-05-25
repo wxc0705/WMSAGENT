@@ -1,21 +1,21 @@
 package com.warehouse.service.impl;
 
 import com.warehouse.common.BusinessException;
+import com.warehouse.common.PageResult;
 import com.warehouse.dto.StockOutDTO;
 import com.warehouse.dto.StockOutItemDTO;
 import com.warehouse.entity.*;
 import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
+import com.warehouse.service.BusinessNoGenerator;
+import com.warehouse.service.InventoryReservationService;
 import com.warehouse.service.RedissonLockService;
 import com.warehouse.service.StockOutService;
 import com.warehouse.vo.StockOutItemVO;
 import com.warehouse.vo.StockOutVO;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +29,8 @@ public class StockOutServiceImpl implements StockOutService {
     private final StockOutItemMapper stockOutItemMapper;
 
     private final InventoryMapper inventoryMapper;
+
+    private final InventoryReservationService inventoryReservationService;
 
     private final InventoryFlowMapper inventoryFlowMapper;
 
@@ -50,10 +52,13 @@ public class StockOutServiceImpl implements StockOutService {
 
     private final RedissonLockService redissonLockService;
 
-    public StockOutServiceImpl(StockOutMapper stockOutMapper, StockOutItemMapper stockOutItemMapper, InventoryMapper inventoryMapper, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, CustomerMapper customerMapper, SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper, UserMapper userMapper, BusinessNotificationPublisher notificationPublisher, RedissonLockService redissonLockService) {
+    private final BusinessNoGenerator businessNoGenerator;
+
+    public StockOutServiceImpl(StockOutMapper stockOutMapper, StockOutItemMapper stockOutItemMapper, InventoryMapper inventoryMapper, InventoryReservationService inventoryReservationService, InventoryFlowMapper inventoryFlowMapper, ProductMapper productMapper, WarehouseMapper warehouseMapper, LocationMapper locationMapper, CustomerMapper customerMapper, SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper, UserMapper userMapper, BusinessNotificationPublisher notificationPublisher, RedissonLockService redissonLockService, BusinessNoGenerator businessNoGenerator) {
         this.stockOutMapper = stockOutMapper;
         this.stockOutItemMapper = stockOutItemMapper;
         this.inventoryMapper = inventoryMapper;
+        this.inventoryReservationService = inventoryReservationService;
         this.inventoryFlowMapper = inventoryFlowMapper;
         this.productMapper = productMapper;
         this.warehouseMapper = warehouseMapper;
@@ -64,12 +69,12 @@ public class StockOutServiceImpl implements StockOutService {
         this.userMapper = userMapper;
         this.notificationPublisher = notificationPublisher;
         this.redissonLockService = redissonLockService;
+        this.businessNoGenerator = businessNoGenerator;
     }
 
     @Override
-    @Transactional
     public void createStockOut(StockOutDTO stockOutDTO, Long userId) {
-        redissonLockService.execute(buildStockOutCreateLockKey(stockOutDTO), () -> createStockOutLocked(stockOutDTO, userId));
+        redissonLockService.executeInTransaction(buildStockOutCreateLockKey(stockOutDTO), () -> createStockOutLocked(stockOutDTO, userId));
     }
 
     private void createStockOutLocked(StockOutDTO stockOutDTO, Long userId) {
@@ -115,6 +120,7 @@ public class StockOutServiceImpl implements StockOutService {
             List<StockOutItem> lockedItems = lockStockOutItems(stockOut, itemDTO, product);
             for (StockOutItem item : lockedItems) {
                 stockOutItemMapper.insert(item);
+                inventoryReservationService.createStockOutReservation(stockOut.getId(), item, stockOut.getWarehouseId());
             }
         }
 
@@ -163,9 +169,47 @@ public class StockOutServiceImpl implements StockOutService {
     }
 
     @Override
-    @Transactional
+    public PageResult<StockOutVO> getStockOutPage(String search,
+                                                  String status,
+                                                  String sourceType,
+                                                  Long warehouseId,
+                                                  Long customerId,
+                                                  String startDate,
+                                                  String endDate,
+                                                  Integer page,
+                                                  Integer pageSize) {
+        int limit = PageResult.normalizePageSize(pageSize);
+        int offset = PageResult.offset(page, pageSize);
+        List<StockOut> stockOuts = stockOutMapper.findPage(
+                trimToNull(search),
+                trimToNull(status),
+                trimToNull(sourceType),
+                warehouseId,
+                customerId,
+                trimToNull(startDate),
+                trimToNull(endDate),
+                limit,
+                offset
+        );
+        long total = stockOutMapper.countByCondition(
+                trimToNull(search),
+                trimToNull(status),
+                trimToNull(sourceType),
+                warehouseId,
+                customerId,
+                trimToNull(startDate),
+                trimToNull(endDate)
+        );
+        List<StockOutVO> result = new ArrayList<>();
+        for (StockOut stockOut : stockOuts) {
+            result.add(convertToVO(stockOut));
+        }
+        return PageResult.of(result, total, page, pageSize);
+    }
+
+    @Override
     public void confirmStockOut(Long id, Long userId) {
-        redissonLockService.execute(buildStockOutConfirmLockKey(id), () -> confirmStockOutLocked(id, userId));
+        redissonLockService.executeInTransaction(buildStockOutConfirmLockKey(id), () -> confirmStockOutLocked(id, userId));
     }
 
     private void confirmStockOutLocked(Long id, Long userId) {
@@ -187,6 +231,7 @@ public class StockOutServiceImpl implements StockOutService {
 
         for (StockOutItem item : items) {
             applyStockOut(stockOut, item, userId);
+            inventoryReservationService.consumeStockOutReservation(item.getId());
             if ("SALES".equals(stockOut.getSourceType()) && item.getSourceItemId() != null) {
                 int updated = salesOrderItemMapper.increaseShippedQty(item.getSourceItemId(), item.getQuantity());
                 if (updated == 0) {
@@ -488,9 +533,6 @@ public class StockOutServiceImpl implements StockOutService {
         if ("APPLIED".equals(salesOrder.getApplyOutStatus())) {
             throw new BusinessException("该销售单已申请出库，不能重复申请");
         }
-        if (stockOutMapper.countBySource("SALES", salesOrder.getId()) > 0) {
-            throw new BusinessException("该销售单已申请出库，不能重复申请");
-        }
         return salesOrder;
     }
 
@@ -529,7 +571,7 @@ public class StockOutServiceImpl implements StockOutService {
     }
 
     private String generateOutNo() {
-        return "OUT" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        return businessNoGenerator.next("OUT");
     }
 
     private String trimToNull(String value) {

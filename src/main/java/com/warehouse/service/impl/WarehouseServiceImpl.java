@@ -5,28 +5,28 @@ import com.warehouse.entity.Location;
 import com.warehouse.entity.Warehouse;
 import com.warehouse.mapper.LocationMapper;
 import com.warehouse.mapper.WarehouseMapper;
+import com.warehouse.service.BusinessNoGenerator;
 import com.warehouse.service.WarehouseService;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class WarehouseServiceImpl implements WarehouseService {
 
     private static final String WAREHOUSE_CODE_PREFIX = "WH";
-    private static final int WAREHOUSE_CODE_WIDTH = 6;
-    private static final AtomicLong TEMP_CODE_SEQUENCE = new AtomicLong();
 
     private final WarehouseMapper warehouseMapper;
-
     private final LocationMapper locationMapper;
+    private final BusinessNoGenerator businessNoGenerator;
 
-    public WarehouseServiceImpl(WarehouseMapper warehouseMapper, LocationMapper locationMapper) {
+    public WarehouseServiceImpl(WarehouseMapper warehouseMapper,
+                                LocationMapper locationMapper,
+                                BusinessNoGenerator businessNoGenerator) {
         this.warehouseMapper = warehouseMapper;
         this.locationMapper = locationMapper;
+        this.businessNoGenerator = businessNoGenerator;
     }
 
     @Override
@@ -71,6 +71,7 @@ public class WarehouseServiceImpl implements WarehouseService {
     @Transactional
     public void addWarehouse(Warehouse warehouse) {
         validateWarehouse(warehouse, false);
+        warehouse.setWarehouseCode(businessNoGenerator.next(WAREHOUSE_CODE_PREFIX));
         warehouse.setWarehouseName(warehouse.getWarehouseName().trim());
         warehouse.setWarehouseType(trimToNull(warehouse.getWarehouseType()));
         warehouse.setAddress(trimToNull(warehouse.getAddress()));
@@ -79,8 +80,7 @@ public class WarehouseServiceImpl implements WarehouseService {
         warehouse.setSortNo(warehouse.getSortNo() == null ? 0 : warehouse.getSortNo());
         warehouse.setRemark(trimToNull(warehouse.getRemark()));
         warehouse.setStatus(warehouse.getStatus() == null ? 1 : warehouse.getStatus());
-        insertWithTemporaryCode(warehouse);
-        assignBusinessCode(warehouse);
+        warehouseMapper.insert(warehouse);
     }
 
     @Override
@@ -264,47 +264,5 @@ public class WarehouseServiceImpl implements WarehouseService {
 
     private boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
-    }
-
-    private void insertWithTemporaryCode(Warehouse warehouse) {
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            warehouse.setWarehouseCode(generateTemporaryCode());
-            try {
-                warehouseMapper.insert(warehouse);
-                return;
-            } catch (DuplicateKeyException exception) {
-                if (attempt == 3) {
-                    throw new BusinessException("仓库临时编码生成失败，请重试");
-                }
-            }
-        }
-    }
-
-    private void assignBusinessCode(Warehouse warehouse) {
-        if (warehouse.getId() == null) {
-            throw new BusinessException("仓库编码生成失败，请重试");
-        }
-        for (int attempt = 0; attempt < 10; attempt++) {
-            String warehouseCode = formatWarehouseCode(warehouse.getId(), attempt);
-            try {
-                warehouseMapper.updateWarehouseCode(warehouse.getId(), warehouseCode);
-                warehouse.setWarehouseCode(warehouseCode);
-                return;
-            } catch (DuplicateKeyException exception) {
-                if (attempt == 9) {
-                    throw new BusinessException("仓库编码生成失败，请重试");
-                }
-            }
-        }
-    }
-
-    private String generateTemporaryCode() {
-        long sequence = TEMP_CODE_SEQUENCE.updateAndGet((value) -> value >= 999999 ? 1 : value + 1);
-        return "TMP" + System.currentTimeMillis() + String.format("%06d", sequence);
-    }
-
-    private String formatWarehouseCode(Long warehouseId, int attempt) {
-        String baseCode = WAREHOUSE_CODE_PREFIX + String.format("%0" + WAREHOUSE_CODE_WIDTH + "d", warehouseId);
-        return attempt == 0 ? baseCode : baseCode + "-" + attempt;
     }
 }

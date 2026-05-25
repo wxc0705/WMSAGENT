@@ -51,10 +51,17 @@ public class AgentSceneService {
             List<Map<String, Object>> rows = queryInventoryRows(warehouseId, search, 80);
             Map<String, Object> metrics = inventoryMetrics(rows);
             List<Map<String, Object>> risks = inventoryRisks(rows, 12);
+            List<Map<String, Object>> actions = buildInventoryActions(risks);
+            List<SceneToolRun> toolRuns = List.of(sceneTool(
+                    "inventory_scene_query", "fixed_sql", rows.size(), "读取库存台账、安全库存和锁定库存"
+            ));
 
             Map<String, Object> context = new LinkedHashMap<>();
             context.put("metrics", metrics);
             context.put("risks", risks);
+            context.put("recommendedActions", actions);
+            context.put("sceneTools", toolRunMaps(toolRuns));
+            context.put("policy", scenePolicy());
             context.put("sampleRows", limitRows(rows, 12));
 
             Map<String, Object> arguments = new LinkedHashMap<>();
@@ -73,6 +80,7 @@ public class AgentSceneService {
             data.put("metrics", metricsList(metrics));
             data.put("risks", risks);
             data.put("items", limitRows(rows, 10));
+            attachSceneAgentFields(data, toolRuns, actions);
             completeTrace(traceId, "scene_inventory", summary, true, null, startedAt);
             return data;
         } catch (Exception e) {
@@ -102,6 +110,15 @@ public class AgentSceneService {
             metrics.put("netChange", intValue(metrics.get("inbound")) - intValue(metrics.get("outbound")));
             metrics.put("purchaseAmount", purchaseSummary.getOrDefault("purchaseAmount", BigDecimal.ZERO));
             metrics.put("salesAmount", salesSummary.getOrDefault("salesAmount", BigDecimal.ZERO));
+            List<Map<String, Object>> reportItems = buildReportItems(warehouseFlow, productFlow, purchaseSummary, salesSummary);
+            List<Map<String, Object>> actions = buildReportActions(warehouseFlow, productFlow, purchaseSummary, salesSummary);
+            List<SceneToolRun> toolRuns = List.of(
+                    sceneTool("report_trend_query", "fixed_sql", trend.size(), "按日期汇总出入库趋势"),
+                    sceneTool("report_warehouse_flow_query", "fixed_sql", warehouseFlow.size(), "按仓库汇总流转排行"),
+                    sceneTool("report_product_flow_query", "fixed_sql", productFlow.size(), "按商品汇总流转排行"),
+                    sceneTool("report_purchase_summary_query", "fixed_sql", purchaseSummary.isEmpty() ? 0 : 1, "统计采购金额和单据数"),
+                    sceneTool("report_sales_summary_query", "fixed_sql", salesSummary.isEmpty() ? 0 : 1, "统计销售金额和单据数")
+            );
 
             Map<String, Object> context = new LinkedHashMap<>();
             context.put("tab", blankToDefault(tab, "trend"));
@@ -113,6 +130,9 @@ public class AgentSceneService {
             context.put("productFlowTop", limitRows(productFlow, 8));
             context.put("purchaseSummary", purchaseSummary);
             context.put("salesSummary", salesSummary);
+            context.put("recommendedActions", actions);
+            context.put("sceneTools", toolRunMaps(toolRuns));
+            context.put("policy", scenePolicy());
 
             traceService.step(traceId, 1, "SCENE_DATA", "汇总报表维度数据", "QUERY", "reports_scene_query",
                     Map.of("tab", blankToDefault(tab, "trend"), "startDate", range.start().format(DATE_FORMATTER), "endDate", range.end().format(DATE_FORMATTER)),
@@ -126,12 +146,13 @@ public class AgentSceneService {
 
             Map<String, Object> data = sceneResult("reports", "AI 报表总结", summary);
             data.put("metrics", metricsList(metrics));
-            data.put("items", buildReportItems(warehouseFlow, productFlow, purchaseSummary, salesSummary));
+            data.put("items", reportItems);
             data.put("trend", trend);
             data.put("warehouseFlow", warehouseFlow);
             data.put("productFlow", productFlow);
             data.put("purchaseSummary", purchaseSummary);
             data.put("salesSummary", salesSummary);
+            attachSceneAgentFields(data, toolRuns, actions);
             completeTrace(traceId, "scene_reports", summary, true, null, startedAt);
             return data;
         } catch (Exception e) {
@@ -148,11 +169,20 @@ public class AgentSceneService {
             List<Map<String, Object>> suggestions = toolRepository.queryReplenishmentAdvice(List.of(), 12);
             List<Map<String, Object>> anomalies = toolRepository.queryInventoryAnomalies(12);
             List<Map<String, Object>> hotProducts = toolRepository.queryHotProducts(8);
+            List<Map<String, Object>> actions = buildPurchaseActions(suggestions, anomalies, hotProducts);
+            List<SceneToolRun> toolRuns = List.of(
+                    sceneTool("replenishment_advice", "fixed_tool_sql", suggestions.size(), "按安全库存和近期销量生成补货候选"),
+                    sceneTool("inventory_anomaly_scan", "fixed_tool_sql", anomalies.size(), "扫描低库存、零库存和锁定库存异常"),
+                    sceneTool("hot_product_scan", "fixed_tool_sql", hotProducts.size(), "统计近期热销商品")
+            );
 
             Map<String, Object> context = new LinkedHashMap<>();
             context.put("suggestions", suggestions);
             context.put("anomalies", anomalies);
             context.put("hotProducts", hotProducts);
+            context.put("recommendedActions", actions);
+            context.put("sceneTools", toolRunMaps(toolRuns));
+            context.put("policy", scenePolicy());
 
             traceService.step(traceId, 1, "SCENE_DATA", "调用补货建议和库存异常工具", "TOOL", "replenishment_advice",
                     Map.of("limit", 12), "补货建议 " + suggestions.size() + " 条，异常 " + anomalies.size() + " 条",
@@ -172,6 +202,7 @@ public class AgentSceneService {
             data.put("suggestions", suggestions);
             data.put("items", anomalies);
             data.put("hotProducts", hotProducts);
+            attachSceneAgentFields(data, toolRuns, actions);
             completeTrace(traceId, "scene_purchase", summary, true, null, startedAt);
             return data;
         } catch (Exception e) {
@@ -200,12 +231,21 @@ public class AgentSceneService {
                 }
             }
             List<Map<String, Object>> transferSources = buildSalesTransferSources(salesRisks);
+            List<Map<String, Object>> actions = buildSalesActions(salesRisks, lowStockRisks, transferSources);
+            List<SceneToolRun> toolRuns = List.of(
+                    sceneTool("sales_stock_risk_query", "fixed_sql", salesRisks.size(), "检查审核后待出库销售单的库存缺口"),
+                    sceneTool("warehouse_low_stock_risk_query", "fixed_sql", lowStockRisks.size(), "检查仓库维度低库存和零库存风险"),
+                    sceneTool("transfer_source_query", "fixed_sql", transferSources.size(), "为缺口商品查找可调拨来源")
+            );
 
             Map<String, Object> context = new LinkedHashMap<>();
             context.put("salesRisks", salesRisks);
             context.put("lowStockRisks", lowStockRisks);
             context.put("transferSources", transferSources);
             context.put("risks", risks);
+            context.put("recommendedActions", actions);
+            context.put("sceneTools", toolRunMaps(toolRuns));
+            context.put("policy", scenePolicy());
 
             traceService.step(traceId, 1, "SCENE_DATA", "检查销售待出库库存缺口和可调拨来源", "QUERY", "sales_stock_risk_query",
                     Map.of("limit", 20), "销售缺口 " + salesRisks.size() + " 条，低库存 " + lowStockRisks.size() + " 条",
@@ -227,6 +267,7 @@ public class AgentSceneService {
             data.put("salesRisks", salesRisks);
             data.put("lowStock", lowStockRisks);
             data.put("transferSources", transferSources);
+            attachSceneAgentFields(data, toolRuns, actions);
             completeTrace(traceId, "scene_sales", summary, true, null, startedAt);
             return data;
         } catch (Exception e) {
@@ -257,6 +298,13 @@ public class AgentSceneService {
             if (pendingTransfer > 0) {
                 alerts.add(alert("info", "存在待执行调拨", "当前有 " + pendingTransfer + " 个调拨单待确认或待执行", "/inventoryTransfer"));
             }
+            List<Map<String, Object>> actions = buildDashboardActions(lowStock, salesRisks, lockedRisks, pendingTransfer);
+            List<SceneToolRun> toolRuns = List.of(
+                    sceneTool("inventory_anomaly_scan", "fixed_tool_sql", lowStock.size(), "扫描低库存、零库存和锁定库存异常"),
+                    sceneTool("sales_stock_risk_query", "fixed_sql", salesRisks.size(), "检查待出库销售单库存缺口"),
+                    sceneTool("locked_stock_risk_query", "fixed_sql", lockedRisks.size(), "检查锁定库存占比过高商品"),
+                    sceneTool("pending_transfer_count_query", "fixed_sql", pendingTransfer, "统计待确认或待执行调拨单")
+            );
 
             Map<String, Object> context = new LinkedHashMap<>();
             context.put("lowStock", lowStock);
@@ -264,6 +312,9 @@ public class AgentSceneService {
             context.put("lockedRisks", lockedRisks);
             context.put("pendingTransfer", pendingTransfer);
             context.put("alerts", limitRows(alerts, 16));
+            context.put("recommendedActions", actions);
+            context.put("sceneTools", toolRunMaps(toolRuns));
+            context.put("policy", scenePolicy());
 
             traceService.step(traceId, 1, "SCENE_DATA", "聚合仪表盘异常提醒", "TOOL", "dashboard_alerts",
                     Map.of("limit", 16), "异常提醒 " + alerts.size() + " 条",
@@ -285,6 +336,7 @@ public class AgentSceneService {
             data.put("lowStock", lowStock);
             data.put("salesRisks", salesRisks);
             data.put("lockedRisks", lockedRisks);
+            attachSceneAgentFields(data, toolRuns, actions);
             completeTrace(traceId, "scene_dashboard", summary, true, null, startedAt);
             return data;
         } catch (Exception e) {
@@ -377,6 +429,276 @@ public class AgentSceneService {
             if (risks.size() >= limit) break;
         }
         return risks;
+    }
+
+    private List<Map<String, Object>> buildInventoryActions(List<Map<String, Object>> risks) {
+        List<Map<String, Object>> actions = new ArrayList<>();
+        for (Map<String, Object> risk : limitRows(risks, 12)) {
+            Map<String, Object> source = mapValue(risk.get("source"));
+            String riskTitle = safeText(risk.get("title"));
+            if (riskTitle.contains("低库存") || riskTitle.contains("零库存")) {
+                actions.add(action(
+                        "review_replenishment",
+                        "high",
+                        "安排补货或调拨：" + productTitle(source),
+                        "复核安全库存和近期消耗，确认是采购补货还是仓间调拨。",
+                        "/purchase",
+                        true,
+                        source,
+                        List.of(
+                                "可用库存 " + intValue(source.get("availableNum")),
+                                "安全库存 " + intValue(source.get("safeStock")),
+                                "库存 " + intValue(source.get("stockNum"))
+                        )
+                ));
+            } else if (riskTitle.contains("锁定")) {
+                actions.add(action(
+                        "review_locked_inventory",
+                        "medium",
+                        "核对锁定库存：" + productTitle(source),
+                        "检查未完成出库、调拨或异常占用，必要时释放锁定库存。",
+                        "/inventory",
+                        false,
+                        source,
+                        List.of(
+                                "锁定库存 " + intValue(source.get("lockedNum")),
+                                "库存 " + intValue(source.get("stockNum"))
+                        )
+                ));
+            }
+        }
+        return actions;
+    }
+
+    private List<Map<String, Object>> buildPurchaseActions(List<Map<String, Object>> suggestions,
+                                                           List<Map<String, Object>> anomalies,
+                                                           List<Map<String, Object>> hotProducts) {
+        List<Map<String, Object>> actions = new ArrayList<>();
+        for (Map<String, Object> row : limitRows(suggestions, 8)) {
+            int suggestedQty = suggestedPurchaseQty(row);
+            actions.add(action(
+                    "draft_purchase_replenishment",
+                    "high",
+                    "生成补货草案：" + productTitle(row),
+                    "建议先生成采购草案，由采购人员确认供应商、价格和交期后再提交。",
+                    "/purchase",
+                    true,
+                    row,
+                    List.of(
+                            "可用库存 " + intValue(row.get("availableNum")),
+                            "安全库存 " + intValue(row.get("safeStock")),
+                            "近30天销量 " + intValue(row.get("sales30d")),
+                            "建议数量 " + suggestedQty
+                    )
+            ));
+        }
+        if (actions.isEmpty()) {
+            for (Map<String, Object> row : limitRows(anomalies, 5)) {
+                actions.add(action(
+                        "review_inventory_anomaly",
+                        "medium",
+                        "复核库存异常：" + productTitle(row),
+                        "当前没有明确补货草案，先复核异常商品的安全库存、锁定库存和实际库存。",
+                        "/inventory",
+                        false,
+                        row,
+                        List.of(
+                                "可用库存 " + intValue(row.get("availableNum")),
+                                "安全库存 " + intValue(row.get("safeStock")),
+                                "锁定库存 " + intValue(row.get("lockedNum"))
+                        )
+                ));
+            }
+        }
+        for (Map<String, Object> row : limitRows(hotProducts, 3)) {
+            if (intValue(row.get("availableNum")) <= intValue(row.get("sales7d"))) {
+                actions.add(action(
+                        "watch_hot_product_stock",
+                        "medium",
+                        "关注热销库存：" + productTitle(row),
+                        "近7天销量已经接近或超过可用库存，建议提前确认补货或调拨计划。",
+                        "/inventory",
+                        false,
+                        row,
+                        List.of(
+                                "可用库存 " + intValue(row.get("availableNum")),
+                                "近7天销量 " + intValue(row.get("sales7d")),
+                                "近30天销量 " + intValue(row.get("sales30d"))
+                        )
+                ));
+            }
+        }
+        return limitRows(actions, 12);
+    }
+
+    private List<Map<String, Object>> buildSalesActions(List<Map<String, Object>> salesRisks,
+                                                        List<Map<String, Object>> lowStockRisks,
+                                                        List<Map<String, Object>> transferSources) {
+        List<Map<String, Object>> actions = new ArrayList<>();
+        for (Map<String, Object> risk : limitRows(salesRisks, 8)) {
+            boolean hasTransferSource = risk.get("transferSources") instanceof List<?> sources && !sources.isEmpty();
+            actions.add(action(
+                    hasTransferSource ? "request_inventory_transfer" : "review_purchase_replenishment",
+                    "high",
+                    (hasTransferSource ? "申请库存调拨：" : "评估补货处理：") + productTitle(risk),
+                    hasTransferSource
+                            ? "目标仓库存不足且存在可调拨来源，建议生成调拨申请并由仓库人员确认。"
+                            : "目标仓库存不足且未找到可调拨来源，建议销售和采购协同确认补货方案。",
+                    hasTransferSource ? "/inventoryTransfer" : "/purchase",
+                    true,
+                    risk,
+                    List.of(
+                            "销售单 " + safeText(risk.get("orderNo")),
+                            "待出库 " + intValue(risk.get("needNum")),
+                            "目标仓可用 " + intValue(risk.get("availableNum")),
+                            "缺口 " + intValue(risk.get("shortageNum")),
+                            "可调拨来源 " + (hasTransferSource ? "有" : "无")
+                    )
+            ));
+        }
+        for (Map<String, Object> risk : limitRows(lowStockRisks, 6)) {
+            if (!hasSalesRiskForStock(salesRisks, risk)) {
+                actions.add(action(
+                        "review_low_stock",
+                        "medium",
+                        "复核低库存：" + productTitle(risk),
+                        "该商品已触发低库存或零库存规则，但当前没有直接销售缺口，建议提前处理。",
+                        "/inventory",
+                        false,
+                        risk,
+                        List.of(
+                                "仓库 " + safeText(risk.get("warehouseName")),
+                                "可用库存 " + intValue(risk.get("availableNum")),
+                                "安全库存 " + intValue(risk.get("safeStock"))
+                        )
+                ));
+            }
+        }
+        if (actions.isEmpty() && !transferSources.isEmpty()) {
+            actions.add(action(
+                    "review_transfer_sources",
+                    "low",
+                    "复核可调拨来源",
+                    "当前存在可调拨库存记录，建议结合订单优先级确认是否需要调拨。",
+                    "/inventoryTransfer",
+                    false,
+                    transferSources.get(0),
+                    List.of("可调拨来源 " + transferSources.size() + " 条")
+            ));
+        }
+        return limitRows(actions, 12);
+    }
+
+    private List<Map<String, Object>> buildDashboardActions(List<Map<String, Object>> lowStock,
+                                                            List<Map<String, Object>> salesRisks,
+                                                            List<Map<String, Object>> lockedRisks,
+                                                            int pendingTransfer) {
+        List<Map<String, Object>> actions = new ArrayList<>();
+        for (Map<String, Object> row : limitRows(salesRisks, 5)) {
+            actions.add(action(
+                    "handle_sales_shortage",
+                    "high",
+                    "优先处理出库缺口：" + productTitle(row),
+                    "销售单存在库存缺口，建议先确认调拨来源或采购补货。",
+                    "/sales",
+                    true,
+                    row,
+                    List.of(
+                            "销售单 " + safeText(row.get("orderNo")),
+                            "缺口 " + intValue(row.get("shortageNum"))
+                    )
+            ));
+        }
+        for (Map<String, Object> row : limitRows(lowStock, 5)) {
+            actions.add(action(
+                    "handle_low_stock",
+                    "medium",
+                    "处理低库存：" + productTitle(row),
+                    "库存低于安全线，建议确认补货或调拨。",
+                    "/inventory",
+                    true,
+                    row,
+                    List.of(
+                            "可用库存 " + intValue(row.get("availableNum")),
+                            "安全库存 " + intValue(row.get("safeStock"))
+                    )
+            ));
+        }
+        for (Map<String, Object> row : limitRows(lockedRisks, 3)) {
+            actions.add(action(
+                    "review_locked_inventory",
+                    "medium",
+                    "核对锁定库存：" + productTitle(row),
+                    "锁定库存占比偏高，建议核查未完成业务单据。",
+                    "/inventory",
+                    false,
+                    row,
+                    List.of(
+                            "锁定库存 " + intValue(row.get("lockedNum")),
+                            "库存 " + intValue(row.get("stockNum"))
+                    )
+            ));
+        }
+        if (pendingTransfer > 0) {
+            actions.add(action(
+                    "confirm_pending_transfer",
+                    "medium",
+                    "跟进待执行调拨",
+                    "存在待确认或待执行调拨单，建议仓库人员按优先级处理。",
+                    "/inventoryTransfer",
+                    true,
+                    Map.of("pendingTransfer", pendingTransfer),
+                    List.of("待执行调拨 " + pendingTransfer + " 个")
+            ));
+        }
+        return limitRows(actions, 16);
+    }
+
+    private List<Map<String, Object>> buildReportActions(List<Map<String, Object>> warehouseFlow,
+                                                         List<Map<String, Object>> productFlow,
+                                                         Map<String, Object> purchaseSummary,
+                                                         Map<String, Object> salesSummary) {
+        List<Map<String, Object>> actions = new ArrayList<>();
+        if (!warehouseFlow.isEmpty()) {
+            Map<String, Object> top = warehouseFlow.get(0);
+            actions.add(action(
+                    "review_warehouse_flow",
+                    "low",
+                    "复盘仓库流转：" + safeText(top.get("warehouseName")),
+                    "该仓库当前周期出入库合计最高，建议核对作业压力和库存结构。",
+                    "/reports",
+                    false,
+                    top,
+                    List.of("入库 " + intValue(top.get("inbound")), "出库 " + intValue(top.get("outbound")))
+            ));
+        }
+        if (!productFlow.isEmpty()) {
+            Map<String, Object> top = productFlow.get(0);
+            actions.add(action(
+                    "review_product_flow",
+                    "low",
+                    "复盘商品流转：" + productTitle(top),
+                    "该商品当前周期流转最高，建议结合库存、安全库存和采购计划复盘。",
+                    "/reports",
+                    false,
+                    top,
+                    List.of("入库 " + intValue(top.get("inbound")), "出库 " + intValue(top.get("outbound")))
+            ));
+        }
+        actions.add(action(
+                "review_purchase_sales_summary",
+                "low",
+                "复核采购销售表现",
+                "结合当前周期采购金额和销售金额判断经营变化。",
+                "/reports",
+                false,
+                Map.of("purchaseSummary", purchaseSummary, "salesSummary", salesSummary),
+                List.of(
+                        "采购金额 " + safeText(purchaseSummary.get("purchaseAmount")),
+                        "销售金额 " + safeText(salesSummary.get("salesAmount"))
+                )
+        ));
+        return actions;
     }
 
     private List<Map<String, Object>> querySalesStockRisks(Long userId, String role, int limit) {
@@ -574,7 +896,13 @@ public class AgentSceneService {
     private String generateSceneSummary(String scene, String systemPrompt, Map<String, Object> context) {
         String contextJson = toJson(context);
         try {
-            String answer = ollamaService.generateWithSystemPrompt(systemPrompt, "场景：" + scene + "\n实时数据 JSON：\n" + contextJson);
+            String answer = ollamaService.generateWithSystemPrompt(systemPrompt, """
+                    场景：%s
+                    实时数据 JSON：
+                    %s
+
+                    请优先使用 recommendedActions 作为下一步动作依据；不要创造 JSON 中没有的动作、数量或单据。
+                    """.formatted(scene, contextJson));
             if (answer != null && !answer.isBlank()) {
                 return answer.trim();
             }
@@ -802,6 +1130,114 @@ public class AgentSceneService {
         return data;
     }
 
+    private void attachSceneAgentFields(Map<String, Object> data,
+                                        List<SceneToolRun> toolRuns,
+                                        List<Map<String, Object>> actions) {
+        List<Map<String, Object>> safeActions = limitRows(actions, 16);
+        data.put("policy", scenePolicy());
+        data.put("sceneTools", toolRunMaps(toolRuns));
+        data.put("recommendedActions", safeActions);
+        data.put("actions", safeActions);
+        data.put("actionPlan", actionPlan(safeActions));
+    }
+
+    private Map<String, Object> scenePolicy() {
+        Map<String, Object> policy = new LinkedHashMap<>();
+        policy.put("mode", "fixed_sql_scene");
+        policy.put("dataAccess", "read_only");
+        policy.put("llmRole", "summary_and_recommendation_text_only");
+        policy.put("sqlGeneratedByLlm", false);
+        policy.put("toolExecution", "deterministic_backend_query");
+        policy.put("humanConfirmationRequiredForWrite", true);
+        return policy;
+    }
+
+    private Map<String, Object> actionPlan(List<Map<String, Object>> actions) {
+        Map<String, Object> plan = new LinkedHashMap<>();
+        plan.put("status", actions == null || actions.isEmpty() ? "no_action" : "pending_human_review");
+        plan.put("actionCount", actions == null ? 0 : actions.size());
+        plan.put("requiresApproval", hasApprovalAction(actions));
+        plan.put("highPriorityCount", countPriority(actions, "high"));
+        plan.put("mediumPriorityCount", countPriority(actions, "medium"));
+        return plan;
+    }
+
+    private boolean hasApprovalAction(List<Map<String, Object>> actions) {
+        return actions != null && actions.stream()
+                .anyMatch(action -> Boolean.TRUE.equals(action.get("requiresApproval")));
+    }
+
+    private long countPriority(List<Map<String, Object>> actions, String priority) {
+        if (actions == null || priority == null) {
+            return 0;
+        }
+        return actions.stream()
+                .filter(action -> priority.equals(action.get("priority")))
+                .count();
+    }
+
+    private SceneToolRun sceneTool(String name, String type, int rowCount, String description) {
+        return new SceneToolRun(name, type, Math.max(0, rowCount), description);
+    }
+
+    private List<Map<String, Object>> toolRunMaps(List<SceneToolRun> toolRuns) {
+        if (toolRuns == null || toolRuns.isEmpty()) {
+            return List.of();
+        }
+        return toolRuns.stream().map(this::toolRunMap).toList();
+    }
+
+    private Map<String, Object> toolRunMap(SceneToolRun toolRun) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("name", toolRun.name());
+        item.put("type", toolRun.type());
+        item.put("rowCount", toolRun.rowCount());
+        item.put("description", toolRun.description());
+        item.put("readOnly", true);
+        return item;
+    }
+
+    private Map<String, Object> action(String type,
+                                       String priority,
+                                       String title,
+                                       String content,
+                                       String route,
+                                       boolean requiresApproval,
+                                       Map<String, Object> source,
+                                       List<String> evidence) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("type", blankToDefault(type, "review_business_item"));
+        item.put("priority", blankToDefault(priority, "medium"));
+        item.put("level", actionLevel(priority));
+        item.put("title", blankToDefault(title, "处理业务提醒"));
+        item.put("content", blankToDefault(content, "请根据系统数据复核处理。"));
+        item.put("route", route);
+        item.put("requiresApproval", requiresApproval);
+        item.put("humanInTheLoop", requiresApproval);
+        item.put("evidence", evidence == null ? List.of() : evidence);
+        if (source != null && !source.isEmpty()) {
+            item.put("source", source);
+        }
+        return item;
+    }
+
+    private String actionLevel(String priority) {
+        return switch (blankToDefault(priority, "medium")) {
+            case "high" -> "danger";
+            case "low" -> "info";
+            default -> "warning";
+        };
+    }
+
+    private int suggestedPurchaseQty(Map<String, Object> row) {
+        int safeStock = intValue(row.get("safeStock"));
+        int available = intValue(row.get("availableNum"));
+        int sales30d = intValue(row.get("sales30d"));
+        int safeGap = Math.max(0, safeStock - available);
+        int salesBuffer = Math.max(0, (sales30d + 1) / 2);
+        return Math.max(1, Math.max(safeGap, salesBuffer));
+    }
+
     private List<Map<String, Object>> metricsList(Map<String, Object> metrics) {
         List<Map<String, Object>> result = new ArrayList<>();
         metrics.forEach((key, value) -> result.add(metric(key, metricLabel(key), value)));
@@ -958,6 +1394,18 @@ public class AgentSceneService {
 
     private void completeTrace(Long traceId, String intent, String answer, boolean success, String errorMessage, long startedAt) {
         traceService.complete(traceId, intent, answer, success, errorMessage, startedAt);
+    }
+
+    private record SceneToolRun(String name,
+                                String type,
+                                int rowCount,
+                                String description) {
+        private SceneToolRun {
+            name = name == null ? "" : name;
+            type = type == null ? "" : type;
+            rowCount = Math.max(0, rowCount);
+            description = description == null ? "" : description;
+        }
     }
 
     private record DateRange(LocalDate start, LocalDate end) {

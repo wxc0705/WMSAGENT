@@ -1,19 +1,19 @@
 package com.warehouse.service.impl;
 
 import com.warehouse.common.BusinessException;
+import com.warehouse.common.PageResult;
 import com.warehouse.entity.Product;
 import com.warehouse.entity.SalesOrder;
 import com.warehouse.entity.SalesOrderItem;
 import com.warehouse.mapper.*;
 import com.warehouse.notification.BusinessNotificationPublisher;
 import com.warehouse.notification.NotificationMessage;
+import com.warehouse.service.BusinessNoGenerator;
 import com.warehouse.service.SalesOrderService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,7 +36,9 @@ public class SalesOrderServiceImpl implements SalesOrderService {
 
     private final BusinessNotificationPublisher notificationPublisher;
 
-    public SalesOrderServiceImpl(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper, ProductMapper productMapper, CustomerMapper customerMapper, WarehouseMapper warehouseMapper, InventoryMapper inventoryMapper, BusinessNotificationPublisher notificationPublisher) {
+    private final BusinessNoGenerator businessNoGenerator;
+
+    public SalesOrderServiceImpl(SalesOrderMapper salesOrderMapper, SalesOrderItemMapper salesOrderItemMapper, ProductMapper productMapper, CustomerMapper customerMapper, WarehouseMapper warehouseMapper, InventoryMapper inventoryMapper, BusinessNotificationPublisher notificationPublisher, BusinessNoGenerator businessNoGenerator) {
         this.salesOrderMapper = salesOrderMapper;
         this.salesOrderItemMapper = salesOrderItemMapper;
         this.productMapper = productMapper;
@@ -44,6 +46,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
         this.warehouseMapper = warehouseMapper;
         this.inventoryMapper = inventoryMapper;
         this.notificationPublisher = notificationPublisher;
+        this.businessNoGenerator = businessNoGenerator;
     }
 
     @Override
@@ -72,6 +75,41 @@ public class SalesOrderServiceImpl implements SalesOrderService {
                 trimToNull(startDate),
                 trimToNull(endDate)
         );
+    }
+
+    @Override
+    public PageResult<SalesOrder> page(String search,
+                                       String status,
+                                       String outStatus,
+                                       Long customerId,
+                                       Long warehouseId,
+                                       String startDate,
+                                       String endDate,
+                                       Integer page,
+                                       Integer pageSize) {
+        int limit = PageResult.normalizePageSize(pageSize);
+        int offset = PageResult.offset(page, pageSize);
+        List<SalesOrder> records = salesOrderMapper.selectPage(
+                trimToNull(search),
+                trimToNull(status),
+                trimToNull(outStatus),
+                customerId,
+                warehouseId,
+                trimToNull(startDate),
+                trimToNull(endDate),
+                limit,
+                offset
+        );
+        long total = salesOrderMapper.countByCondition(
+                trimToNull(search),
+                trimToNull(status),
+                trimToNull(outStatus),
+                customerId,
+                warehouseId,
+                trimToNull(startDate),
+                trimToNull(endDate)
+        );
+        return PageResult.of(records, total, page, pageSize);
     }
 
     @Override
@@ -251,7 +289,7 @@ public class SalesOrderServiceImpl implements SalesOrderService {
     }
 
     private String generateOrderNo() {
-        return "SO" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        return businessNoGenerator.next("SO");
     }
 
     private String trimToNull(String value) {

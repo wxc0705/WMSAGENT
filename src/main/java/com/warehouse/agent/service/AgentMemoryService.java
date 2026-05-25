@@ -39,7 +39,7 @@ public class AgentMemoryService {
                 throw new BusinessException("会话不存在");
             }
             if (!conversation.getUserId().equals(userId)) {
-                throw new BusinessException("不能访问其他用户的会话");
+                throw BusinessException.forbidden("不能访问其他用户的会话");
             }
 
             // 更新会话历史
@@ -132,7 +132,7 @@ public class AgentMemoryService {
             throw new BusinessException("会话不存在");
         }
         if (!conversation.getUserId().equals(userId)) {
-            throw new BusinessException("不能删除其他用户的会话");
+            throw BusinessException.forbidden("不能删除其他用户的会话");
         }
 
         entityMemoryMapper.deleteByConversationId(conversationId);

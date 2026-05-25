@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.InventoryReservationMapper">
+
+    <insert id="insert" parameterType="com.warehouse.entity.InventoryReservation" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO inventory_reservation
+        (biz_type, biz_id, biz_item_id, inventory_id, product_id, warehouse_id, location_id, quantity, status,
+         create_time, update_time)
+        VALUES (#{bizType}, #{bizId}, #{bizItemId}, #{inventoryId}, #{productId}, #{warehouseId}, #{locationId},
+                #{quantity}, COALESCE(#{status}, 'LOCKED'), NOW(), NOW())
+    </insert>
+
+    <update id="markConsumed">
+        UPDATE inventory_reservation
+        SET status      = 'CONSUMED',
+            update_time = NOW()
+        WHERE biz_type = #{bizType}
+          AND biz_item_id = #{bizItemId}
+          AND status = 'LOCKED'
+    </update>
+
+    <update id="markReleased">
+        UPDATE inventory_reservation
+        SET status      = 'RELEASED',
+            update_time = NOW()
+        WHERE biz_type = #{bizType}
+          AND biz_item_id = #{bizItemId}
+          AND status = 'LOCKED'
+    </update>
+
+    <select id="findByBiz" resultType="com.warehouse.entity.InventoryReservation">
+        SELECT r.*, p.product_name, p.sku_code
+        FROM inventory_reservation r
+        LEFT JOIN product p ON p.id = r.product_id
+        WHERE r.biz_type = #{bizType}
+          AND r.biz_id = #{bizId}
+        ORDER BY r.id ASC
+    </select>
+
+    <select id="findLockedByProduct" resultType="com.warehouse.entity.InventoryReservation">
+        SELECT r.*, p.product_name, p.sku_code
+        FROM inventory_reservation r
+        LEFT JOIN product p ON p.id = r.product_id
+        WHERE r.product_id = #{productId}
+          AND r.status = 'LOCKED'
+        <if test="warehouseId != null">
+            AND r.warehouse_id = #{warehouseId}
+        </if>
+        ORDER BY r.create_time DESC
+    </select>
+
+</mapper>

@@ -12,8 +12,6 @@ import com.warehouse.agent.service.RagIngestionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,8 +28,6 @@ import java.nio.charset.StandardCharsets;
 @RestController
 @RequestMapping("/api/agent")
 public class AgentController {
-
-    private static final Logger log = LoggerFactory.getLogger(AgentController.class);
 
     private final AgentChatService chatService;
     private final RagIngestionService ingestionService;
@@ -53,15 +49,8 @@ public class AgentController {
     @DeleteMapping("/conversations/{conversationId}")
     public Result<Void> deleteConversation(@PathVariable Long conversationId,
                                            HttpServletRequest servletRequest) {
-        try {
-            chatService.deleteConversation(conversationId, RequestUserContext.currentUserId(servletRequest));
-            return Result.success();
-        } catch (BusinessException e) {
-            return Result.error(e.getMessage());
-        } catch (Exception e) {
-            log.error("Agent conversation delete failed, conversationId={}", conversationId, e);
-            return Result.error("会话删除失败，请稍后重试");
-        }
+        chatService.deleteConversation(conversationId, RequestUserContext.currentUserId(servletRequest));
+        return Result.success();
     }
 
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_PLAIN_VALUE)
@@ -95,17 +84,10 @@ public class AgentController {
     @PostMapping(value = "/documents/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Result<AgentDocumentUploadResponse> upload(@RequestPart("file") MultipartFile file,
                                                       HttpServletRequest servletRequest) {
-        try {
-            if (!permissionService.hasActionPermission(RequestUserContext.currentUserRole(servletRequest), "chatAI", "upload")) {
-                throw new BusinessException("仅管理员可以上传知识库文档");
-            }
-            return Result.success(ingestionService.ingest(file, RequestUserContext.currentUserId(servletRequest)));
-        } catch (BusinessException e) {
-            return Result.error(e.getMessage());
-        } catch (Exception e) {
-            log.error("Agent document upload failed", e);
-            return Result.error("文档上传处理失败，请稍后重试");
+        if (!permissionService.hasActionPermission(RequestUserContext.currentUserId(servletRequest), "chatAI", "upload")) {
+            throw BusinessException.forbidden("无权限上传知识库文档");
         }
+        return Result.success(ingestionService.ingest(file, RequestUserContext.currentUserId(servletRequest)));
     }
 
     /**

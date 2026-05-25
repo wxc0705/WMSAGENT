@@ -139,13 +139,6 @@ public final class TextEncodingSanitizer {
         }
     }
 
-    private static boolean looksSuspicious(String value) {
-        if (value == null || value.isBlank()) {
-            return false;
-        }
-        return suspicionScore(value) > 0;
-    }
-
     private static int suspicionScore(String value) {
         if (value == null || value.isBlank()) {
             return 0;

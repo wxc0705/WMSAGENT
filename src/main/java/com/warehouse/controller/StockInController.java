@@ -1,5 +1,6 @@
 package com.warehouse.controller;
 
+import com.warehouse.common.PageResult;
 import com.warehouse.common.Result;
 import com.warehouse.dto.StockInDTO;
 import com.warehouse.service.StockInService;
@@ -28,13 +29,18 @@ public class StockInController {
     }
 
     @GetMapping("/list")
-    public Result<List<StockInVO>> list(@RequestParam(required = false) String search,
+    public Result<?> list(@RequestParam(required = false) String search,
                                         @RequestParam(required = false) String status,
                                         @RequestParam(required = false) String sourceType,
                                         @RequestParam(required = false) Long warehouseId,
                                         @RequestParam(required = false) Long supplierId,
                                         @RequestParam(required = false) String startDate,
-                                        @RequestParam(required = false) String endDate) {
+                                        @RequestParam(required = false) String endDate,
+                                        @RequestParam(required = false) Integer page,
+                                        @RequestParam(required = false) Integer pageSize) {
+        if (PageResult.isPaged(page, pageSize)) {
+            return Result.success(stockInService.getStockInPage(search, status, sourceType, warehouseId, supplierId, startDate, endDate, page, pageSize));
+        }
         List<StockInVO> stockIns = stockInService.getStockInList(search, status, sourceType, warehouseId, supplierId, startDate, endDate);
         return Result.success(stockIns);
     }

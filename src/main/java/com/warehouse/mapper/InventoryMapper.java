@@ -14,6 +14,16 @@ public interface InventoryMapper {
                                     @Param("warehouseId") Long warehouseId,
                                     @Param("search") String search);
 
+    List<Inventory> findPage(@Param("productId") Long productId,
+                             @Param("warehouseId") Long warehouseId,
+                             @Param("search") String search,
+                             @Param("limit") int limit,
+                             @Param("offset") int offset);
+
+    long countByCondition(@Param("productId") Long productId,
+                          @Param("warehouseId") Long warehouseId,
+                          @Param("search") String search);
+
     Inventory findByProductAndWarehouse(@Param("productId") Long productId, @Param("warehouseId") Long warehouseId);
 
     Inventory findByProductWarehouseLocation(@Param("productId") Long productId,

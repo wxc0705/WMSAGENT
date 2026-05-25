@@ -94,6 +94,75 @@
         ORDER BY tr.create_time DESC, tr.id DESC
     </select>
 
+    <select id="selectPage" resultMap="inventoryTransferMap">
+        <include refid="inventoryTransferBusinessSelect"/>
+        <where>
+            <if test="search != null and search != ''">
+                AND (
+                tr.transfer_no LIKE CONCAT('%', #{search}, '%')
+                OR tr.remark LIKE CONCAT('%', #{search}, '%')
+                OR item.product_names LIKE CONCAT('%', #{search}, '%')
+                OR item.from_warehouse_names LIKE CONCAT('%', #{search}, '%')
+                OR item.to_warehouse_names LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND tr.status = #{status}
+            </if>
+            <if test="warehouseId != null">
+                AND EXISTS (
+                SELECT 1
+                FROM inventory_transfer_item ti2
+                WHERE ti2.transfer_id = tr.id
+                AND (ti2.from_warehouse_id = #{warehouseId} OR ti2.to_warehouse_id = #{warehouseId})
+                )
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(tr.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(tr.create_time) &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY tr.create_time DESC, tr.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM (
+            <include refid="inventoryTransferBusinessSelect"/>
+            <where>
+                <if test="search != null and search != ''">
+                    AND (
+                    tr.transfer_no LIKE CONCAT('%', #{search}, '%')
+                    OR tr.remark LIKE CONCAT('%', #{search}, '%')
+                    OR item.product_names LIKE CONCAT('%', #{search}, '%')
+                    OR item.from_warehouse_names LIKE CONCAT('%', #{search}, '%')
+                    OR item.to_warehouse_names LIKE CONCAT('%', #{search}, '%')
+                    )
+                </if>
+                <if test="status != null and status != ''">
+                    AND tr.status = #{status}
+                </if>
+                <if test="warehouseId != null">
+                    AND EXISTS (
+                    SELECT 1
+                    FROM inventory_transfer_item ti2
+                    WHERE ti2.transfer_id = tr.id
+                    AND (ti2.from_warehouse_id = #{warehouseId} OR ti2.to_warehouse_id = #{warehouseId})
+                    )
+                </if>
+                <if test="startDate != null and startDate != ''">
+                    AND DATE(tr.create_time) &gt;= #{startDate}
+                </if>
+                <if test="endDate != null and endDate != ''">
+                    AND DATE(tr.create_time) &lt;= #{endDate}
+                </if>
+            </where>
+        ) page_count
+    </select>
+
     <select id="selectById" parameterType="java.lang.Long" resultMap="inventoryTransferMap">
         <include refid="inventoryTransferBusinessSelect"/>
         WHERE tr.id = #{id}

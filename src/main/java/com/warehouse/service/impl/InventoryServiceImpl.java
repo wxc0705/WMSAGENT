@@ -1,6 +1,7 @@
 package com.warehouse.service.impl;
 
 import com.warehouse.common.BusinessException;
+import com.warehouse.common.PageResult;
 import com.warehouse.entity.Inventory;
 import com.warehouse.entity.Location;
 import com.warehouse.entity.Product;
@@ -41,13 +42,17 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     public List<InventoryVO> getInventoryList(Long productId, Long warehouseId, String search) {
         List<Inventory> inventories = inventoryMapper.findByCondition(productId, warehouseId, normalizeSearch(search));
-        List<InventoryVO> result = new ArrayList<>();
+        return convertToVOs(inventories);
+    }
 
-        for (Inventory inventory : inventories) {
-            result.add(convertToVO(inventory));
-        }
-
-        return result;
+    @Override
+    public PageResult<InventoryVO> getInventoryPage(Long productId, Long warehouseId, String search, Integer page, Integer pageSize) {
+        String normalizedSearch = normalizeSearch(search);
+        int limit = PageResult.normalizePageSize(pageSize);
+        int offset = PageResult.offset(page, pageSize);
+        List<Inventory> inventories = inventoryMapper.findPage(productId, warehouseId, normalizedSearch, limit, offset);
+        long total = inventoryMapper.countByCondition(productId, warehouseId, normalizedSearch);
+        return PageResult.of(convertToVOs(inventories), total, page, pageSize);
     }
 
     @Override
@@ -143,6 +148,14 @@ public class InventoryServiceImpl implements InventoryService {
             }
         }
         return vo;
+    }
+
+    private List<InventoryVO> convertToVOs(List<Inventory> inventories) {
+        List<InventoryVO> result = new ArrayList<>();
+        for (Inventory inventory : inventories) {
+            result.add(convertToVO(inventory));
+        }
+        return result;
     }
 
     private void validateInventory(Inventory inventory, boolean requireId) {

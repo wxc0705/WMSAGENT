@@ -36,11 +36,57 @@
         ORDER BY i.update_time DESC
     </select>
 
+    <select id="findPage" resultType="com.warehouse.entity.Inventory">
+        SELECT i.*
+        FROM inventory i
+        LEFT JOIN product p ON i.product_id = p.id
+        LEFT JOIN location l ON i.location_id = l.id
+        <where>
+            <if test="productId != null">
+                AND i.product_id = #{productId}
+            </if>
+            <if test="warehouseId != null">
+                AND i.warehouse_id = #{warehouseId}
+            </if>
+            <if test="search != null and search != ''">
+                AND (p.product_name LIKE CONCAT('%', #{search}, '%')
+                OR p.sku_code LIKE CONCAT('%', #{search}, '%')
+                OR l.location_code LIKE CONCAT('%', #{search}, '%'))
+            </if>
+        </where>
+        ORDER BY i.update_time DESC, i.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM inventory i
+        LEFT JOIN product p ON i.product_id = p.id
+        LEFT JOIN location l ON i.location_id = l.id
+        <where>
+            <if test="productId != null">
+                AND i.product_id = #{productId}
+            </if>
+            <if test="warehouseId != null">
+                AND i.warehouse_id = #{warehouseId}
+            </if>
+            <if test="search != null and search != ''">
+                AND (p.product_name LIKE CONCAT('%', #{search}, '%')
+                OR p.sku_code LIKE CONCAT('%', #{search}, '%')
+                OR l.location_code LIKE CONCAT('%', #{search}, '%'))
+            </if>
+        </where>
+    </select>
+
     <select id="findByProductAndWarehouse" resultType="com.warehouse.entity.Inventory">
         SELECT *
         FROM inventory
         WHERE product_id = #{productId}
           AND warehouse_id = #{warehouseId}
+        ORDER BY CASE WHEN location_id IS NULL THEN 1 ELSE 0 END,
+                 location_id ASC,
+                 id ASC
+        LIMIT 1
     </select>
 
     <select id="findByProductWarehouseLocation" resultType="com.warehouse.entity.Inventory">

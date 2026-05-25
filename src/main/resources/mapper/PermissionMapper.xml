@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.warehouse.mapper.PermissionMapper">
+
+    <resultMap id="permissionGrantMap" type="com.warehouse.entity.PermissionGrant">
+        <result column="page" property="page"/>
+        <result column="action" property="action"/>
+    </resultMap>
+
+    <select id="findActiveRoleNamesByUserId" resultType="java.lang.String">
+        SELECT r.role_name
+        FROM sys_user_role ur
+        JOIN sys_role r ON r.id = ur.role_id
+        WHERE ur.user_id = #{userId}
+          AND r.status = 1
+        GROUP BY r.role_name
+        ORDER BY
+            MIN(CASE r.role_name
+                WHEN 'Administrator' THEN 1
+                WHEN 'Warehouse Staff' THEN 2
+                WHEN 'Purchasing Staff' THEN 3
+                WHEN 'Sales Staff' THEN 4
+                ELSE 99
+            END),
+            MIN(r.id) ASC
+    </select>
+
+    <select id="findPermissionsByUserId" resultMap="permissionGrantMap">
+        SELECT DISTINCT p.page, p.action
+        FROM sys_user_role ur
+        JOIN sys_role r ON r.id = ur.role_id
+        JOIN sys_role_perm rp ON rp.role_id = r.id
+        JOIN sys_permission p ON p.id = rp.perm_id
+        WHERE ur.user_id = #{userId}
+          AND r.status = 1
+          AND p.status = 1
+    </select>
+
+    <select id="findAllActivePermissions" resultMap="permissionGrantMap">
+        SELECT DISTINCT page, action
+        FROM sys_permission
+        WHERE status = 1
+    </select>
+
+    <select id="findRoleIdByName" resultType="java.lang.Long">
+        SELECT id
+        FROM sys_role
+        WHERE role_name COLLATE utf8mb4_0900_ai_ci = #{roleName} COLLATE utf8mb4_0900_ai_ci
+          AND status = 1
+        LIMIT 1
+    </select>
+
+    <delete id="deleteUserRoles">
+        DELETE FROM sys_user_role
+        WHERE user_id = #{userId}
+    </delete>
+
+    <insert id="insertUserRole">
+        INSERT IGNORE INTO sys_user_role (user_id, role_id, create_time)
+        VALUES (#{userId}, #{roleId}, NOW())
+    </insert>
+</mapper>

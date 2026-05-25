@@ -20,6 +20,24 @@ public interface StockInMapper {
                                   @Param("startDate") String startDate,
                                   @Param("endDate") String endDate);
 
+    List<StockIn> findPage(@Param("search") String search,
+                           @Param("status") String status,
+                           @Param("sourceType") String sourceType,
+                           @Param("warehouseId") Long warehouseId,
+                           @Param("supplierId") Long supplierId,
+                           @Param("startDate") String startDate,
+                           @Param("endDate") String endDate,
+                           @Param("limit") int limit,
+                           @Param("offset") int offset);
+
+    long countByCondition(@Param("search") String search,
+                          @Param("status") String status,
+                          @Param("sourceType") String sourceType,
+                          @Param("warehouseId") Long warehouseId,
+                          @Param("supplierId") Long supplierId,
+                          @Param("startDate") String startDate,
+                          @Param("endDate") String endDate);
+
     StockIn findById(@Param("id") Long id);
 
     int countBySource(@Param("sourceType") String sourceType, @Param("sourceId") Long sourceId);

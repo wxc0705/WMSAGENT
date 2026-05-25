@@ -1,8 +1,8 @@
 package com.warehouse.interceptor;
 
-import com.warehouse.common.JwtUtil;
+import com.warehouse.security.AuthSessionService;
+import com.warehouse.security.AuthenticatedUser;
 import com.warehouse.service.PermissionService;
-import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
@@ -14,11 +14,11 @@ import java.util.Optional;
 @Component
 public class JwtInterceptor implements HandlerInterceptor {
 
-    private final JwtUtil jwtUtil;
+    private final AuthSessionService authSessionService;
     private final PermissionService permissionService;
 
-    public JwtInterceptor(JwtUtil jwtUtil, PermissionService permissionService) {
-        this.jwtUtil = jwtUtil;
+    public JwtInterceptor(AuthSessionService authSessionService, PermissionService permissionService) {
+        this.authSessionService = authSessionService;
         this.permissionService = permissionService;
     }
 
@@ -30,9 +30,8 @@ public class JwtInterceptor implements HandlerInterceptor {
         }
 
         boolean isLogin = uri.endsWith("/api/user/login") || uri.endsWith("/user/login");
-        boolean isRegister = uri.endsWith("/api/user/register") || uri.endsWith("/user/register");
         boolean isLogout = uri.endsWith("/api/user/logout") || uri.endsWith("/user/logout");
-        if (isLogin || isRegister || isLogout) {
+        if (isLogin || isLogout) {
             return true;
         }
 
@@ -42,22 +41,22 @@ public class JwtInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        token = token.substring(7);
         try {
-            Claims claims = jwtUtil.parseToken(token);
-            String role = permissionService.normalizeRole((String) claims.get("role"));
-            request.setAttribute("userId", Long.parseLong(claims.getSubject()));
-            request.setAttribute("username", claims.get("username"));
-            request.setAttribute("role", role);
+            AuthenticatedUser user = authSessionService.authenticate(token.substring(7));
+            request.setAttribute("userId", user.userId());
+            request.setAttribute("username", user.username());
+            request.setAttribute("role", user.role());
+            request.setAttribute("roles", user.roles());
+            request.setAttribute("authVersion", user.authVersion());
 
             Optional<PermissionService.PermissionNeed> need = permissionService.resolveHttpPermission(uri, request.getMethod());
-            if (need.isPresent() && !permissionService.hasActionPermission(role, need.get().page(), need.get().action())) {
+            if (need.isPresent() && !permissionService.hasActionPermission(user.userId(), need.get().page(), need.get().action())) {
                 writeJson(response, 403, "无权限访问该业务操作");
                 return false;
             }
             return true;
         } catch (Exception e) {
-            writeJson(response, 401, "token无效");
+            writeJson(response, 401, "token无效或登录状态已失效");
             return false;
         }
     }

@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -20,14 +21,17 @@ public class RedissonLockService {
 
     private final RedissonClient redissonClient;
 
+    private final TransactionTemplate transactionTemplate;
+
     @Value("${wms.redisson.lock.wait-seconds}")
     private long waitSeconds;
 
     @Value("${wms.redisson.lock.lease-seconds}")
     private long leaseSeconds;
 
-    public RedissonLockService(RedissonClient redissonClient) {
+    public RedissonLockService(RedissonClient redissonClient, TransactionTemplate transactionTemplate) {
         this.redissonClient = redissonClient;
+        this.transactionTemplate = transactionTemplate;
     }
 
     public void execute(String businessKey, Runnable action) {
@@ -60,6 +64,17 @@ public class RedissonLockService {
         } finally {
             unlockQuietly(lock, locked, lockKey);
         }
+    }
+
+    public void executeInTransaction(String businessKey, Runnable action) {
+        execute(businessKey, () -> {
+            transactionTemplate.executeWithoutResult(status -> action.run());
+            return null;
+        });
+    }
+
+    public <T> T executeInTransaction(String businessKey, Supplier<T> action) {
+        return execute(businessKey, () -> transactionTemplate.execute(status -> action.get()));
     }
 
     private void unlockQuietly(RLock lock, boolean locked, String lockKey) {

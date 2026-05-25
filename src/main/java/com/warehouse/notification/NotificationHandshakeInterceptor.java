@@ -1,8 +1,7 @@
 package com.warehouse.notification;
 
-import com.warehouse.common.JwtUtil;
-import com.warehouse.common.RoleNormalizer;
-import io.jsonwebtoken.Claims;
+import com.warehouse.security.AuthSessionService;
+import com.warehouse.security.AuthenticatedUser;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.stereotype.Component;
@@ -16,10 +15,10 @@ import java.util.Map;
 @Component
 public class NotificationHandshakeInterceptor implements HandshakeInterceptor {
 
-    private final JwtUtil jwtUtil;
+    private final AuthSessionService authSessionService;
 
-    public NotificationHandshakeInterceptor(JwtUtil jwtUtil) {
-        this.jwtUtil = jwtUtil;
+    public NotificationHandshakeInterceptor(AuthSessionService authSessionService) {
+        this.authSessionService = authSessionService;
     }
 
     @Override
@@ -32,10 +31,11 @@ public class NotificationHandshakeInterceptor implements HandshakeInterceptor {
             return false;
         }
         try {
-            Claims claims = jwtUtil.parseToken(token);
-            attributes.put("userId", Long.parseLong(claims.getSubject()));
-            attributes.put("username", claims.get("username"));
-            attributes.put("role", RoleNormalizer.normalize((String) claims.get("role")));
+            AuthenticatedUser user = authSessionService.authenticate(token);
+            attributes.put("userId", user.userId());
+            attributes.put("username", user.username());
+            attributes.put("role", user.role());
+            attributes.put("roles", user.roles());
             return true;
         } catch (Exception ex) {
             return false;

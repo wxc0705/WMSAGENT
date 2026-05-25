@@ -9,14 +9,14 @@
     </select>
 
     <select id="findAll" resultType="com.warehouse.entity.User">
-        SELECT *
+        SELECT id, username, real_name, role, status, auth_version, create_time, update_time
         FROM user
         ORDER BY create_time DESC
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO user (username, password, real_name, role, status, create_time, update_time)
-        VALUES (#{username}, #{password}, #{realName}, #{role}, #{status}, NOW(), NOW())
+        INSERT INTO user (username, password, real_name, role, status, auth_version, create_time, update_time)
+        VALUES (#{username}, #{password}, #{realName}, #{role}, #{status}, COALESCE(#{authVersion}, 0), NOW(), NOW())
     </insert>
 
     <select id="findById" resultType="com.warehouse.entity.User">
@@ -27,17 +27,20 @@
 
     <update id="update" parameterType="com.warehouse.entity.User">
         UPDATE user
-        SET real_name   = #{realName},
-            role        = #{role},
-            status      = #{status},
-            update_time = NOW()
+        SET real_name    = #{realName},
+            role         = #{role},
+            status       = #{status},
+            auth_version = COALESCE(auth_version, 0) + 1,
+            update_time  = NOW()
         WHERE id = #{id}
+          AND COALESCE(auth_version, 0) = COALESCE(#{authVersion}, 0)
     </update>
 
     <update id="updateStatus">
         UPDATE user
-        SET status      = #{status},
-            update_time = NOW()
+        SET status       = #{status},
+            auth_version = COALESCE(auth_version, 0) + 1,
+            update_time  = NOW()
         WHERE id = #{id}
     </update>
 

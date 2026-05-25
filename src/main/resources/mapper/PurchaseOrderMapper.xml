@@ -98,7 +98,7 @@
             <choose>
                 <when test="inStatus == 'IN_APPLIED'">
                     AND po.apply_in_status = 'APPLIED'
-                    AND po.in_status = 'NOT_IN'
+                    AND COALESCE(po.in_status, 'NOT_IN') != 'ALL_IN'
                 </when>
                 <when test="inStatus == 'NOT_IN'">
                     AND po.in_status = 'NOT_IN'
@@ -122,6 +122,95 @@
             AND DATE(po.create_time) &lt;= #{endDate}
         </if>
         ORDER BY po.create_time DESC, po.id DESC
+    </select>
+
+    <select id="selectPage" resultMap="purchaseOrderMap">
+        <include refid="purchaseOrderBusinessSelect"/>
+        <if test="search != null and search != ''">
+            AND (
+            po.order_no LIKE CONCAT('%', #{search}, '%')
+            OR s.supplier_name LIKE CONCAT('%', #{search}, '%')
+            OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+            OR po.remark LIKE CONCAT('%', #{search}, '%')
+            )
+        </if>
+        <if test="status != null and status != ''">
+            AND po.status = #{status}
+        </if>
+        <if test="inStatus != null and inStatus != ''">
+            <choose>
+                <when test="inStatus == 'IN_APPLIED'">
+                    AND po.apply_in_status = 'APPLIED'
+                    AND COALESCE(po.in_status, 'NOT_IN') != 'ALL_IN'
+                </when>
+                <when test="inStatus == 'NOT_IN'">
+                    AND po.in_status = 'NOT_IN'
+                    AND COALESCE(po.apply_in_status, 'NOT_APPLY') != 'APPLIED'
+                </when>
+                <otherwise>
+                    AND po.in_status = #{inStatus}
+                </otherwise>
+            </choose>
+        </if>
+        <if test="supplierId != null">
+            AND po.supplier_id = #{supplierId}
+        </if>
+        <if test="warehouseId != null">
+            AND po.warehouse_id = #{warehouseId}
+        </if>
+        <if test="startDate != null and startDate != ''">
+            AND DATE(po.create_time) &gt;= #{startDate}
+        </if>
+        <if test="endDate != null and endDate != ''">
+            AND DATE(po.create_time) &lt;= #{endDate}
+        </if>
+        ORDER BY po.create_time DESC, po.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByCondition" resultType="long">
+        SELECT COUNT(*)
+        FROM (
+            <include refid="purchaseOrderBusinessSelect"/>
+            <if test="search != null and search != ''">
+                AND (
+                po.order_no LIKE CONCAT('%', #{search}, '%')
+                OR s.supplier_name LIKE CONCAT('%', #{search}, '%')
+                OR w.warehouse_name LIKE CONCAT('%', #{search}, '%')
+                OR po.remark LIKE CONCAT('%', #{search}, '%')
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND po.status = #{status}
+            </if>
+            <if test="inStatus != null and inStatus != ''">
+                <choose>
+                    <when test="inStatus == 'IN_APPLIED'">
+                        AND po.apply_in_status = 'APPLIED'
+                        AND COALESCE(po.in_status, 'NOT_IN') != 'ALL_IN'
+                    </when>
+                    <when test="inStatus == 'NOT_IN'">
+                        AND po.in_status = 'NOT_IN'
+                        AND COALESCE(po.apply_in_status, 'NOT_APPLY') != 'APPLIED'
+                    </when>
+                    <otherwise>
+                        AND po.in_status = #{inStatus}
+                    </otherwise>
+                </choose>
+            </if>
+            <if test="supplierId != null">
+                AND po.supplier_id = #{supplierId}
+            </if>
+            <if test="warehouseId != null">
+                AND po.warehouse_id = #{warehouseId}
+            </if>
+            <if test="startDate != null and startDate != ''">
+                AND DATE(po.create_time) &gt;= #{startDate}
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND DATE(po.create_time) &lt;= #{endDate}
+            </if>
+        ) page_count
     </select>
 
     <select id="selectById" parameterType="java.lang.Long" resultMap="purchaseOrderMap">
@@ -169,9 +258,10 @@
 
     <update id="updateInStatus">
         UPDATE purchase_order
-        SET in_status   = #{inStatus},
-            status      = CASE WHEN #{inStatus} = 'ALL_IN' THEN 'FINISHED' ELSE status END,
-            update_time = NOW()
+        SET in_status       = #{inStatus},
+            apply_in_status = CASE WHEN #{inStatus} = 'ALL_IN' THEN 'DONE' ELSE 'NOT_APPLY' END,
+            status          = CASE WHEN #{inStatus} = 'ALL_IN' THEN 'FINISHED' ELSE status END,
+            update_time     = NOW()
         WHERE id = #{id}
           AND is_deleted = 0
     </update>
@@ -185,7 +275,8 @@
             update_time     = NOW()
         WHERE id = #{id}
           AND is_deleted = 0
-          AND apply_in_status = 'NOT_APPLY'
+          AND COALESCE(apply_in_status, 'NOT_APPLY') != 'APPLIED'
+          AND COALESCE(in_status, 'NOT_IN') != 'ALL_IN'
     </update>
 
     <delete id="delete" parameterType="java.lang.Long">
